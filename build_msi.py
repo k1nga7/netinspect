@@ -40,7 +40,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from netinspect import APP_NAME, TAGLINE, __version__  # noqa: E402
 
-MANUFACTURER = "King7"
+MANUFACTURER = "K1nga7"
 UPGRADE_BASE = "{8F3C2A71-6B4D-4E9A-9C2F-1A7D5E3B9C40}"
 EXE_NAME = f"{APP_NAME}.exe"
 RELEASE_PREFIX = "netinspect"
@@ -221,7 +221,7 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
         # 组件 / 文件 / 特性
         msilib.add_data(db, "Component", component_rows)
         msilib.add_data(db, "Feature", [
-            ("MainFeature", None, product_name, "网络设备 · 服务器 · 只读巡检图形界面", 1, 1, "INSTALLDIR", 8),
+            ("MainFeature", None, product_name, "网络设备/服务器 · 只读巡检图形界面", 1, 1, "INSTALLDIR", 8),
         ])
         msilib.add_data(db, "FeatureComponents", feature_component_rows)
         msilib.add_data(db, "File", file_rows)
@@ -229,9 +229,9 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
         # 开始菜单与桌面快捷方式（Shortcut.Component_ 需指向主 exe 所在组件）
         msilib.add_data(db, "Shortcut", [
             ("StartMenuShortcut", "ProgramMenuFolder", product_name, main_comp_key,
-             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
+             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备/服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
             ("DesktopShortcut", "DesktopFolder", product_name, main_comp_key,
-             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
+             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备/服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
         ])
 
         # 升级与降级检测

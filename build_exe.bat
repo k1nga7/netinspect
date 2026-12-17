@@ -4,7 +4,7 @@ cd /d "%~dp0"
 set "PYTHONIOENCODING=utf-8"
 echo ============================================================
 echo   网络巡检工具 v0.3.2 - 生成 Windows 可执行程序
-echo   网络设备 · 服务器 · 只读巡检 —— by: King7
+echo   网络设备/服务器 · 只读巡检 —— by: K1nga7
 echo   （如需同时生成 MSI 安装包，请运行 build_all.bat）
 echo ============================================================
 set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"

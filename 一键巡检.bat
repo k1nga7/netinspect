@@ -6,7 +6,7 @@ set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not exist "%PY%" set "PY=python"
 echo ============================================================
 echo   网络巡检工具 v0.3.2
-echo   网络设备 · 服务器 · 只读巡检 —— by: King7
+echo   网络设备/服务器 · 只读巡检 —— by: K1nga7
 echo   正在巡检全部启用设备，完成后自动打开报告...
 echo ============================================================
 echo.
