@@ -1,4 +1,4 @@
-# netinspect — 网络自动化巡检工具 (v0.3.2)
+# netinspect — 网络自动化巡检工具 (v0.3.3)
 
 > 网络设备/服务器 · 只读巡检 —— by: K1nga7
 
@@ -25,14 +25,14 @@
 - Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进程序目录（`网络巡检工具.exe` + `_internal/`）
 - Windows 10/11 自带所需的系统运行库组件；32 位程序可在 64 位 Windows 上通过 WOW64 运行，但 64 位系统推荐使用 x64 版本
 - 首次运行会在程序同目录生成默认示例配置（`config/inventory.yaml`、`thresholds.yaml`、`assets.example.csv`、`.env.example`），不会覆盖已有配置
-- **启动速度**：自 v0.3.2 修订版起改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~1 秒**；安装/解压后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
+- **启动速度（v0.3.3 优化）**：改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~1 秒**（旧单文件版实测约 30 秒）；安装/解压后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `netinspect-0.3.2-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
-| `netinspect-0.3.2-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
-| `netinspect-0.3.2-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
-| `netinspect-0.3.2-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
+| `netinspect-0.3.3-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
+| `netinspect-0.3.3-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
+| `netinspect-0.3.3-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
+| `netinspect-0.3.3-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
 | `SHA256SUMS.txt` | - | 以上文件的 SHA-256 校验值 |
 
 ### 1.2 源码运行 / 二次开发
@@ -60,7 +60,7 @@ python -m netinspect --version
 - 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「网络巡检工具」**
 - 源码运行时：双击项目目录下的 `启动巡检工具.bat`，或执行 `python -m netinspect gui`
 
-界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.2`。
+界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.3`。
 
 界面包含四个标签页：
 
@@ -266,7 +266,7 @@ netinspect/
     ├── latest.html           # 最近一次巡检报告（可直接浏览器打开）
     ├── latest_summary.json
     └── <巡检编号>/
-        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.2 与标语）
+        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.3 与标语）
         ├── summary.json      # 完整结构化数据
         ├── findings.csv      # 异常清单（UTF-8 BOM，Excel 可直接打开）
         └── raw/<设备ID>/*.txt  # 原始命令输出（配置明文不入报告）
@@ -281,7 +281,7 @@ HTML 报告包含：整体状态与统计卡片（页眉显示工具版本与标
 ```
 netinspect/
 ├── netinspect/
-│   ├── __init__.py           # 版本 0.3.2 / APP_NAME / TAGLINE
+│   ├── __init__.py           # 版本 0.3.3 / APP_NAME / TAGLINE
 │   ├── cli.py                # CLI 入口（run/list/check/history/diff/cleanup/gui）
 │   ├── gui.py                # 图形界面主窗口（巡检/动态区域/区域管理/清理/历史）
 │   ├── gui_tabs.py           # 资产管理页、忽略项管理页、区域管理对话框
@@ -313,7 +313,7 @@ netinspect/
 ├── tests/test_netinspect.py  # 离线单测
 ├── config/                   # 示例清单、示例导入模板、阈值
 ├── .env.example              # 可选的环境变量凭据覆盖模板
-└── pyproject.toml            # 版本 0.3.2
+└── pyproject.toml            # 版本 0.3.3
 ```
 
 ### 离线测试
@@ -349,8 +349,8 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x64/`、`dist/netinspect-0.3.2-windows-x64-portable.zip`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x86/`、`dist/netinspect-0.3.2-windows-x86-portable.zip`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.3-windows-x64/`、`dist/netinspect-0.3.3-windows-x64-portable.zip`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.3-windows-x86/`、`dist/netinspect-0.3.3-windows-x86-portable.zip`
 - 默认输出名由版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
 - 可选参数：`--skip-zip` 只生成目录；`--clean-only` 仅清理 `build/` 与 `*.spec`
 
@@ -364,12 +364,12 @@ PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --dir dist/netinspect-0.3.2-windows-x64
-python build_msi.py --dir dist/netinspect-0.3.2-windows-x86
+python build_msi.py --dir dist/netinspect-0.3.3-windows-x64
+python build_msi.py --dir dist/netinspect-0.3.3-windows-x86
 # 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套目录版/zip + msi）
 ```
 
-产物：`dist/netinspect-0.3.2-windows-x64.msi`、`dist/netinspect-0.3.2-windows-x86.msi`。
+产物：`dist/netinspect-0.3.3-windows-x64.msi`、`dist/netinspect-0.3.3-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
 - `build_msi.py` 读取目录中 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
@@ -379,7 +379,7 @@ python build_msi.py --dir dist/netinspect-0.3.2-windows-x86
   - x86 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具 (x86)\网络巡检工具.exe`，快捷方式名 `网络巡检工具 (32 位)`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
 - 安装包不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
-- 支持静默安装：`msiexec /i dist/netinspect-0.3.2-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.2-windows-x64.msi /qn`
+- 支持静默安装：`msiexec /i dist/netinspect-0.3.3-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.3-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 
