@@ -1,25 +1,27 @@
 # -*- coding: utf-8 -*-
 """生成 Windows 安装包（MSI，当前用户安装，无需管理员权限）。
 
-用法（在项目目录下，先执行 build_exe.py 生成 exe）：
+用法（在项目目录下，先执行 build_exe.py 生成 onedir 便携目录）：
     python build_msi.py
-    python build_msi.py --exe dist/netinspect-0.3.2-windows-x86.exe
-    python build_msi.py --exe dist/netinspect-0.3.2-windows-x64.exe --out dist/xxx.msi
+    python build_msi.py --dir dist/netinspect-0.3.2-windows-x64
+    python build_msi.py --dir dist/netinspect-0.3.2-windows-x86
 
 说明：
 - 使用 Python 3.12 标准库 msilib 直接生成 MSI（Python 3.13 起移除 msilib，
-  因此打包 MSI 请使用 Python 3.12 或更早版本；只使用 exe 的用户无需 Python）。
-- 根据 exe 的 PE 头自动识别 32/64 位，生成对应的 x86 / x64 安装包（两者 ProductCode、
+  因此打包 MSI 请使用 Python 3.12 或更早版本；只使用 exe/msi 的用户无需 Python）。
+- 根据目录中 exe 的 PE 头自动识别 32/64 位，生成对应的 x86 / x64 安装包（两者 ProductCode、
   UpgradeCode、安装目录均独立，可分别安装，互不覆盖）。
+- 安装包把 onedir 目录（网络巡检工具.exe + _internal/ 全部运行时文件）直接安装到本机，
+  启动时无需解压到临时目录，启动速度与便携目录版一致（约 0.3~1 秒）。
 - 安装位置：%LOCALAPPDATA%\\Programs\\网络巡检工具（32 位为 网络巡检工具 (x86)）
 - 自动创建开始菜单与桌面快捷方式，可在“设置 -> 应用”或 msiexec /x 中卸载。
-- 仅打包 exe，不包含源码、.env、本地覆盖层、data、reports 或任何凭据。
-- MSI 仅封装 exe：Python 解释器、依赖库与 Tcl/Tk 均已内置在 exe 中，用户无需安装
-  Python 或 requirements.txt。
+- 仅打包程序文件，不包含源码、.env、本地覆盖层、data、reports 或任何凭据。
+- Python 解释器、依赖库与 Tcl/Tk 均已内置在安装目录中，用户无需安装 Python 或 requirements.txt。
 """
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import sys
 import uuid
@@ -40,6 +42,9 @@ from netinspect import APP_NAME, TAGLINE, __version__  # noqa: E402
 
 MANUFACTURER = "King7"
 UPGRADE_BASE = "{8F3C2A71-6B4D-4E9A-9C2F-1A7D5E3B9C40}"
+EXE_NAME = f"{APP_NAME}.exe"
+RELEASE_PREFIX = "netinspect"
+_SHORT_OK = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'()-@^_`{}~")
 
 
 def _guid(name: str) -> str:
@@ -66,13 +71,46 @@ def _pe_arch(exe_path: Path) -> str:
     raise SystemExit(f"未知的 PE 架构 0x{machine:04X}：{exe_path}")
 
 
+def release_dir_name(arch: str) -> str:
+    return f"{RELEASE_PREFIX}-{__version__}-windows-{arch}"
+
+
 def release_msi_name(arch: str) -> str:
-    return f"netinspect-{__version__}-windows-{arch}.msi"
+    return f"{RELEASE_PREFIX}-{__version__}-windows-{arch}.msi"
 
 
-def build_msi(exe_path: Path, out_path: Path) -> Path:
-    if not exe_path.is_file():
-        raise SystemExit(f"找不到可执行程序：{exe_path}（请先运行 python build_exe.py）")
+def _is_valid_83(name: str) -> bool:
+    if not name or name in (".", "..") or name.startswith("."):
+        return False
+    if any(ord(ch) > 127 or ch == " " for ch in name):
+        return False
+    parts = name.split(".")
+    if len(parts) > 2:
+        return False
+    base = parts[0]
+    ext = parts[1] if len(parts) == 2 else ""
+    if not base or len(base) > 8 or len(ext) > 3:
+        return False
+    return all(ch in _SHORT_OK for ch in base + ext)
+
+
+def _file_short_name(index: int, name: str) -> str:
+    ext = ""
+    if "." in name:
+        ext = re.sub(r"[^A-Za-z0-9]", "", name.rsplit(".", 1)[1])[:3].upper()
+    return f"F{index:04d}.{ext}" if ext else f"F{index:04d}"
+
+
+def _dir_default(index: int, name: str) -> str:
+    if _is_valid_83(name):
+        return name
+    return f"D{index:04d}~1|{name}"
+
+
+def build_msi(app_dir: Path, out_path: Path) -> Path:
+    exe_path = app_dir / EXE_NAME
+    if not app_dir.is_dir() or not exe_path.is_file():
+        raise SystemExit(f"找不到目录版程序：{app_dir}（需包含 {EXE_NAME}，请先运行 python build_exe.py）")
     arch = _pe_arch(exe_path)
     is_x64 = arch == "x64"
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,20 +120,64 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
     product_name = APP_NAME if is_x64 else f"{APP_NAME} (32 位)"
     upgrade_code = _guid(f"upgrade-code-{arch}")
     product_code = _guid(f"{APP_NAME}-{__version__}-{arch}")
-    component_guid = _guid(f"main-exe-component-{arch}")
     install_dir_default = "NETINS~1|网络巡检工具" if is_x64 else "NETINS~2|网络巡检工具 (x86)"
-    exe_short = "NETINS~1.EXE" if is_x64 else "NETINS~2.EXE"
-    # 安装到目标目录时统一命名为“网络巡检工具.exe”，不带上游发布文件名里的版本号/架构后缀
-    installed_exe_name = f"{APP_NAME}.exe"
     component_attrs = 256 if is_x64 else 0  # msidbComponentAttributes64bit
-    exe_size = exe_path.stat().st_size
+
+    # 收集目录与文件
+    rel_dirs: list[tuple[str, ...]] = [()]
+    for p in sorted(app_dir.rglob("*")):
+        if p.is_dir():
+            rel_dirs.append(p.relative_to(app_dir).parts)
+    rel_dirs = sorted(set(rel_dirs), key=lambda t: (len(t), t))
+    dir_key_map: dict[tuple[str, ...], str] = {(): "INSTALLDIR"}
+    dir_rows: list[tuple] = []
+    dir_counter = 0
+    for rel in rel_dirs[1:]:
+        dir_counter += 1
+        key = f"DIR{dir_counter:04d}"
+        dir_key_map[rel] = key
+        dir_rows.append((key, dir_key_map[rel[:-1]], _dir_default(dir_counter, rel[-1])))
+
+    dir_files: dict[tuple[str, ...], list[Path]] = {}
+    for p in sorted(app_dir.rglob("*")):
+        if p.is_file():
+            dir_files.setdefault(p.relative_to(app_dir).parts[:-1], []).append(p)
+
+    component_rows: list[tuple] = []
+    feature_component_rows: list[tuple] = []
+    file_rows: list[tuple] = []
+    cab_entries: list[tuple[Path, str]] = []
+    comp_counter = 0
+    file_counter = 0
+    main_comp_key = None
+    for rel in rel_dirs:
+        files = dir_files.get(rel) or []
+        if not files:
+            continue
+        comp_counter += 1
+        comp_key = f"CMP{comp_counter:04d}"
+        if rel == ():
+            main_comp_key = comp_key
+        comp_guid = _guid(f"component-{arch}-{'/'.join(rel) or 'root'}")
+        # 先生成该目录下的文件行，KeyPath 取第一个文件
+        first_file_key = None
+        for p in files:
+            file_counter += 1
+            file_key = f"FIL{file_counter:04d}"
+            if first_file_key is None:
+                first_file_key = file_key
+            short = _file_short_name(file_counter, p.name)
+            file_name = p.name if _is_valid_83(p.name) else f"{short}|{p.name}"
+            file_rows.append((file_key, comp_key, file_name, p.stat().st_size, None, None, 512, file_counter))
+            cab_entries.append((p, file_key))
+        component_rows.append((comp_key, comp_guid, dir_key_map[rel], component_attrs, None, first_file_key))
+        feature_component_rows.append(("MainFeature", comp_key))
 
     db = msilib.init_database(
         str(out_path), schema, product_name, product_code, __version__, MANUFACTURER
     )
     try:
-        # 中文（简体）代码页 936：msilib 默认按 1252 写入，中文字符会损坏或报 UnicodeDecodeError；
-        # 摘要模板按目标 exe 架构设置（x64 / Intel），不能只依赖当前运行 build_msi.py 的 Python 架构
+        # 中文（简体）代码页 936；摘要模板按目标 exe 架构设置（x64 / Intel）
         try:
             si = db.GetSummaryInformation(20)
             si.SetProperty(msilib.PID_CODEPAGE, 936)
@@ -115,7 +197,7 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
         except Exception:
             pass
         # 当前用户安装（无需管理员权限），同时写入“应用和功能”信息
-        # 注意：ProductLanguage 由 init_database 预先写入，重复插入会主键冲突
+        # ProductLanguage 由 init_database 预先写入，重复插入会主键冲突
         msilib.add_data(db, "Property", [
             ("UpgradeCode", upgrade_code),
             ("ARPNOMODIFY", "1"),
@@ -126,7 +208,7 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
             ("SecureCustomProperties", "OLDERVERSION;NEWERVERSION"),
         ])
 
-        # 目录：%LOCALAPPDATA%\Programs\网络巡检工具（32 位单独使用 网络巡检工具 (x86)）
+        # 目录表
         msilib.add_data(db, "Directory", [
             ("TARGETDIR", None, "SourceDir"),
             ("LocalAppDataFolder", "TARGETDIR", "."),
@@ -134,26 +216,22 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
             ("INSTALLDIR", "Programs", install_dir_default),
             ("ProgramMenuFolder", "TARGETDIR", "."),
             ("DesktopFolder", "TARGETDIR", "."),
-        ])
+        ] + dir_rows)
 
-        # 组件与唯一文件
-        msilib.add_data(db, "Component", [
-            ("MainExe", component_guid, "INSTALLDIR", component_attrs, None, "MainExeFile"),
-        ])
+        # 组件 / 文件 / 特性
+        msilib.add_data(db, "Component", component_rows)
         msilib.add_data(db, "Feature", [
             ("MainFeature", None, product_name, "网络设备 · 服务器 · 只读巡检图形界面", 1, 1, "INSTALLDIR", 8),
         ])
-        msilib.add_data(db, "FeatureComponents", [("MainFeature", "MainExe")])
-        msilib.add_data(db, "File", [
-            ("MainExeFile", "MainExe", f"{exe_short}|{installed_exe_name}", exe_size, None, None, 512, 1),
-        ])
+        msilib.add_data(db, "FeatureComponents", feature_component_rows)
+        msilib.add_data(db, "File", file_rows)
 
-        # 开始菜单与桌面快捷方式
+        # 开始菜单与桌面快捷方式（Shortcut.Component_ 需指向主 exe 所在组件）
         msilib.add_data(db, "Shortcut", [
-            ("StartMenuShortcut", "ProgramMenuFolder", product_name, "MainExe",
-             f"[INSTALLDIR]{installed_exe_name}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
-            ("DesktopShortcut", "DesktopFolder", product_name, "MainExe",
-             f"[INSTALLDIR]{installed_exe_name}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
+            ("StartMenuShortcut", "ProgramMenuFolder", product_name, main_comp_key,
+             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
+            ("DesktopShortcut", "DesktopFolder", product_name, main_comp_key,
+             f"[INSTALLDIR]{EXE_NAME}", "", "网络设备 · 服务器 · 只读巡检", None, None, None, 1, "INSTALLDIR"),
         ])
 
         # 升级与降级检测
@@ -229,9 +307,10 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
             ("InstallFinalize", None, 6600),
         ])
 
-        # 把 exe 压缩进内嵌 CAB
+        # 把所有程序文件压缩进内嵌 CAB
         cab = msilib.CAB("netinspect.cab")
-        cab.append(str(exe_path), exe_path.name, "MainExeFile")
+        for full, file_key in cab_entries:
+            cab.append(str(full), file_key, file_key)
         cab.commit(db)
         db.Commit()
     except Exception:
@@ -257,24 +336,26 @@ def build_msi(exe_path: Path, out_path: Path) -> Path:
         db2.Commit()
     except Exception:
         pass
+    print(f"MSI 内容：目录 {len(rel_dirs)} 个、组件 {len(component_rows)} 个、文件 {len(file_rows)} 个")
     return out_path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="生成网络巡检工具 Windows 安装包 (MSI)")
+    parser = argparse.ArgumentParser(description="生成网络巡检工具 Windows 安装包 (MSI，目录版)")
     parser.add_argument(
-        "--exe",
-        default=str(ROOT / "dist" / f"netinspect-{__version__}-windows-x64.exe"),
-        help="已生成的 exe 路径（根据其 PE 架构自动生成 x86 或 x64 安装包）",
+        "--dir",
+        default=str(ROOT / "dist" / release_dir_name("x64")),
+        help="build_exe.py 生成的目录版路径（默认 dist/netinspect-<版本>-windows-x64）",
     )
-    parser.add_argument("--out", default="", help="输出 MSI 路径（默认 dist/网络巡检工具-<版本>-windows-<架构>.msi）")
+    parser.add_argument("--out", default="", help="输出 MSI 路径（默认 dist/netinspect-<版本>-windows-<架构>.msi）")
     args = parser.parse_args(argv)
-    exe_path = Path(args.exe)
+    app_dir = Path(args.dir)
+    exe_path = app_dir / EXE_NAME
     if not exe_path.is_file():
-        raise SystemExit(f"找不到可执行程序：{exe_path}（请先运行 build_exe.py 生成对应架构的 exe）")
+        raise SystemExit(f"找不到目录版程序：{exe_path}（请先运行 build_exe.py 生成对应架构的目录版）")
     arch = _pe_arch(exe_path)
     out_path = Path(args.out) if args.out else ROOT / "dist" / release_msi_name(arch)
-    out = build_msi(exe_path, out_path)
+    out = build_msi(app_dir, out_path)
     print(f"MSI 已生成（Windows {arch}）：{out}（{out.stat().st_size / 1024 / 1024:.1f} MB）")
     return 0
 

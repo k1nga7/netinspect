@@ -20,18 +20,20 @@
 
 ### 1.1 直接使用发布包（推荐，无需 Python）
 
-从 GitHub Releases 下载 `netinspect-0.3.2-windows-x64.exe` / `.msi`（64 位 Windows 10/11）或 `-x86.exe` / `.msi`（32 位 Windows），**无需安装 Python、pip 或 `requirements.txt`**：
+从 GitHub Releases 下载（64 位 Windows 10/11 推荐 x64，32 位 Windows 选 x86），**无需安装 Python、pip 或 `requirements.txt`**：
 
-- Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进单文件 `exe`；`msi` 内部封装的也是同一个自包含 `exe`
+- Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进程序目录（`网络巡检工具.exe` + `_internal/`）
 - Windows 10/11 自带所需的系统运行库组件；32 位程序可在 64 位 Windows 上通过 WOW64 运行，但 64 位系统推荐使用 x64 版本
-- 首次运行会在程序同目录释放默认示例配置（`config/inventory.yaml`、`thresholds.yaml`、`assets.example.csv`、`.env.example`）
+- 首次运行会在程序同目录生成默认示例配置（`config/inventory.yaml`、`thresholds.yaml`、`assets.example.csv`、`.env.example`），不会覆盖已有配置
+- **启动速度**：自 v0.3.2 修订版起改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~1 秒**；安装/解压后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `netinspect-0.3.2-windows-x64.exe` | x64 | 免安装单文件，双击即用 |
-| `netinspect-0.3.2-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式） |
-| `netinspect-0.3.2-windows-x86.exe` | x86 | 32 位免安装单文件 |
-| `netinspect-0.3.2-windows-x86.msi` | x86 | 32 位当前用户安装包 |
+| `netinspect-0.3.2-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
+| `netinspect-0.3.2-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
+| `netinspect-0.3.2-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
+| `netinspect-0.3.2-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
+| `SHA256SUMS.txt` | - | 以上文件的 SHA-256 校验值 |
 
 ### 1.2 源码运行 / 二次开发
 
@@ -302,10 +304,10 @@ netinspect/
 │   ├── report.py             # HTML/JSON/CSV 报告
 │   └── templates/report.html.j2
 ├── run_gui.pyw               # 无控制台窗口启动图形界面
-├── build_exe.py              # PyInstaller 单文件打包脚本
-├── build_exe.bat             # 双击仅打包 exe
-├── build_msi.py              # 使用 msilib 生成 MSI 安装包
-├── build_all.bat             # 双击依次生成 exe 与 msi
+├── build_exe.py              # PyInstaller 目录版打包脚本（同时生成便携 zip）
+├── build_exe.bat             # 双击仅打包目录版与便携 zip
+├── build_msi.py              # 使用 msilib 将目录版封装为 MSI 安装包
+├── build_all.bat             # 双击依次生成 x64/x86 目录版、zip 与 msi
 ├── 一键巡检.bat              # 双击巡检全部启用设备并打开报告
 ├── 启动巡检工具.bat          # 双击启动图形界面（源码运行）
 ├── tests/test_netinspect.py  # 离线单测
@@ -324,11 +326,20 @@ python -m unittest discover -s tests -v
 
 ---
 
-## 9. 打包为 Windows 安装程序（.exe / .msi）
+## 9. 打包为 Windows 发布包（便携目录 / zip / MSI）
 
-> 最终用户只需要下载 Releases 中的 `exe` 或 `msi` 即可使用，**不需要安装 Python 或 `requirements.txt`**。下文仅面向需要自行构建发布包的开发者。
+> 最终用户只需要下载 Releases 中的 `*-portable.zip` 或 `*.msi` 即可使用，**不需要安装 Python 或 `requirements.txt`**。下文仅面向需要自行构建发布包的开发者。
 
-### 9.1 生成单文件 exe（x64 / x86）
+### 9.0 为什么使用目录版而不是单文件 exe
+
+PyInstaller `--onefile` 单文件每次启动都要把整个 Python 运行时、DLL、Crypto/OpenSSL、Tcl/Tk 解压到 `%TEMP%\_MEIxxxx`，再被系统安全软件逐文件扫描，实测启动需要 20~35 秒。现在改用 **`--onedir` 目录版**：
+
+- 便携版：解压 zip 后目录内为 `网络巡检工具.exe` + `_internal/`，无需每次解压
+- 安装版：MSI 直接把目录版安装到本机
+- 裁剪了 GUI 不使用的 Tcl/Tk 时区库与多语言消息文件（约 750 个文件），目录内文件数约 300~350 个
+- 实测后续启动约 **0.3~0.5 秒**（首次启动若安全软件正在扫描新文件可能稍慢）
+
+### 9.1 生成目录版与便携 zip（x64 / x86）
 
 ```powershell
 python -m pip install pyinstaller
@@ -338,43 +349,45 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x64.exe`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x86.exe`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x64/`、`dist/netinspect-0.3.2-windows-x64-portable.zip`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x86/`、`dist/netinspect-0.3.2-windows-x86-portable.zip`
 - 默认输出名由版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
+- 可选参数：`--skip-zip` 只生成目录；`--clean-only` 仅清理 `build/` 与 `*.spec`
 
-exe 为 PyInstaller `--onefile --windowed` 单文件、无控制台窗口：
+目录版为 PyInstaller `--onedir --windowed --contents-directory _internal`、无控制台窗口：
 
+- 可执行文件统一命名为 `网络巡检工具.exe`，同目录 `_internal/` 为运行时文件（可执行文件与 `_internal` 必须放在一起，不能单独复制 exe）
 - 仅打包运行所需资源：`netinspect/templates`、`config` 下的默认清单（`inventory.yaml`、`thresholds.yaml`、`assets.example.csv`）与 `.env.example`；**不包含** `.env`、`config/inventory.local.yaml`、`*.bak`、`data/`、`reports/` 或任何凭据
-- 程序按 `paths.app_root()` 解析运行目录（`sys.executable` 所在目录）：首次运行会在 exe 同目录释放 `config/` 默认清单与 `.env.example`，巡检时自动创建 `reports/`、`data/`
+- 程序按 `paths.app_root()` 解析运行目录（`sys.executable` 所在目录）：首次运行会在 exe 同目录生成 `config/` 默认清单与 `.env.example`，巡检时自动创建 `reports/`、`data/`
 - 已加入 `Crypto` 子模块收集（Xshell/MobaXterm/SecureCRT 解密依赖），`cryptography.fernet` 为可选回退依赖
-- 仅清理构建产物：`python build_exe.py --clean-only`
 
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --exe dist/netinspect-0.3.2-windows-x64.exe
-python build_msi.py --exe dist/netinspect-0.3.2-windows-x86.exe
-# 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套 exe + msi）
+python build_msi.py --dir dist/netinspect-0.3.2-windows-x64
+python build_msi.py --dir dist/netinspect-0.3.2-windows-x86
+# 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套目录版/zip + msi）
 ```
 
 产物：`dist/netinspect-0.3.2-windows-x64.msi`、`dist/netinspect-0.3.2-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
-- `build_msi.py` 读取 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
+- `build_msi.py` 读取目录中 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
+- MSI 安装的是完整目录版（`网络巡检工具.exe` + `_internal/` 全部文件），不是单文件自解压版，因此安装后启动速度同样很快
 - **当前用户安装**（`MSIINSTALLPERUSER=1`）：
   - x64 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具\网络巡检工具.exe`，快捷方式名 `网络巡检工具`
   - x86 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具 (x86)\网络巡检工具.exe`，快捷方式名 `网络巡检工具 (32 位)`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
-- 安装包仅包含 `网络巡检工具.exe`，不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
+- 安装包不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
 - 支持静默安装：`msiexec /i dist/netinspect-0.3.2-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.2-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 
 ```powershell
-Get-FileHash dist\*.exe, dist\*.msi -Algorithm SHA256
+Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 ```
 
-建议将四个发布文件与 `SHA256SUMS.txt` 一并上传到 GitHub Releases；`dist/`、`build/`、`*.spec`、`*.exe`、`*.msi` 默认不纳入 Git 源码仓库。
+四个发布文件（x64/x86 的 portable zip 与 msi）与 `SHA256SUMS.txt` 一并上传到 GitHub Releases；`dist/`、`build/`、`*.spec`、`*.exe`、`*.msi`、`*.zip` 默认不纳入 Git 源码仓库。
 
 ---
 
