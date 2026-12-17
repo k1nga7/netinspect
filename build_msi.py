@@ -3,8 +3,8 @@
 
 用法（在项目目录下，先执行 build_exe.py 生成 exe）：
     python build_msi.py
-    python build_msi.py --exe dist/网络巡检工具-0.3.2-windows-x86.exe
-    python build_msi.py --exe dist/网络巡检工具-0.3.2-windows-x64.exe --out dist/xxx.msi
+    python build_msi.py --exe dist/netinspect-0.3.2-windows-x86.exe
+    python build_msi.py --exe dist/netinspect-0.3.2-windows-x64.exe --out dist/xxx.msi
 
 说明：
 - 使用 Python 3.12 标准库 msilib 直接生成 MSI（Python 3.13 起移除 msilib，
@@ -67,7 +67,7 @@ def _pe_arch(exe_path: Path) -> str:
 
 
 def release_msi_name(arch: str) -> str:
-    return f"{APP_NAME}-{__version__}-windows-{arch}.msi"
+    return f"netinspect-{__version__}-windows-{arch}.msi"
 
 
 def build_msi(exe_path: Path, out_path: Path) -> Path:
@@ -264,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="生成网络巡检工具 Windows 安装包 (MSI)")
     parser.add_argument(
         "--exe",
-        default=str(ROOT / "dist" / f"{APP_NAME}-{__version__}-windows-x64.exe"),
+        default=str(ROOT / "dist" / f"netinspect-{__version__}-windows-x64.exe"),
         help="已生成的 exe 路径（根据其 PE 架构自动生成 x86 或 x64 安装包）",
     )
     parser.add_argument("--out", default="", help="输出 MSI 路径（默认 dist/网络巡检工具-<版本>-windows-<架构>.msi）")

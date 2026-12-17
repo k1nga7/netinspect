@@ -5,7 +5,7 @@
     python build_exe.py            # 未安装 PyInstaller 时自动 pip 安装后打包
     python build_exe.py --no-install   # 仅使用已安装的 PyInstaller
 
-产物：dist/网络巡检工具-0.3.2-windows-<x64|x86>.exe（架构取决于运行本脚本的 Python）。
+产物：dist/netinspect-0.3.2-windows-<x64|x86>.exe（架构取决于运行本脚本的 Python）。
 - 生成 64 位 exe：使用 64 位 Python 运行本脚本
 - 生成 32 位 exe：使用 32 位 Python 运行本脚本（PyInstaller 不支持交叉编译）
 仅收集运行所需资源：netinspect/templates 与 config 下的默认清单（inventory.yaml、

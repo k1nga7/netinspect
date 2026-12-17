@@ -20,7 +20,7 @@
 
 ### 1.1 直接使用发布包（推荐，无需 Python）
 
-从 GitHub Releases 下载 `网络巡检工具-0.3.2-windows-x64.exe` / `.msi`（64 位 Windows 10/11）或 `-x86.exe` / `.msi`（32 位 Windows），**无需安装 Python、pip 或 `requirements.txt`**：
+从 GitHub Releases 下载 `netinspect-0.3.2-windows-x64.exe` / `.msi`（64 位 Windows 10/11）或 `-x86.exe` / `.msi`（32 位 Windows），**无需安装 Python、pip 或 `requirements.txt`**：
 
 - Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进单文件 `exe`；`msi` 内部封装的也是同一个自包含 `exe`
 - Windows 10/11 自带所需的系统运行库组件；32 位程序可在 64 位 Windows 上通过 WOW64 运行，但 64 位系统推荐使用 x64 版本
@@ -28,10 +28,10 @@
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `网络巡检工具-0.3.2-windows-x64.exe` | x64 | 免安装单文件，双击即用 |
-| `网络巡检工具-0.3.2-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式） |
-| `网络巡检工具-0.3.2-windows-x86.exe` | x86 | 32 位免安装单文件 |
-| `网络巡检工具-0.3.2-windows-x86.msi` | x86 | 32 位当前用户安装包 |
+| `netinspect-0.3.2-windows-x64.exe` | x64 | 免安装单文件，双击即用 |
+| `netinspect-0.3.2-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式） |
+| `netinspect-0.3.2-windows-x86.exe` | x86 | 32 位免安装单文件 |
+| `netinspect-0.3.2-windows-x86.msi` | x86 | 32 位当前用户安装包 |
 
 ### 1.2 源码运行 / 二次开发
 
@@ -338,8 +338,8 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist\网络巡检工具-0.3.2-windows-x64.exe`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist\网络巡检工具-0.3.2-windows-x86.exe`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x64.exe`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.2-windows-x86.exe`
 - 默认输出名由版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
 
 exe 为 PyInstaller `--onefile --windowed` 单文件、无控制台窗口：
@@ -352,12 +352,12 @@ exe 为 PyInstaller `--onefile --windowed` 单文件、无控制台窗口：
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --exe dist\网络巡检工具-0.3.2-windows-x64.exe
-python build_msi.py --exe dist\网络巡检工具-0.3.2-windows-x86.exe
+python build_msi.py --exe dist/netinspect-0.3.2-windows-x64.exe
+python build_msi.py --exe dist/netinspect-0.3.2-windows-x86.exe
 # 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套 exe + msi）
 ```
 
-产物：`dist\网络巡检工具-0.3.2-windows-x64.msi`、`dist\网络巡检工具-0.3.2-windows-x86.msi`。
+产物：`dist/netinspect-0.3.2-windows-x64.msi`、`dist/netinspect-0.3.2-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
 - `build_msi.py` 读取 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
@@ -366,7 +366,7 @@ python build_msi.py --exe dist\网络巡检工具-0.3.2-windows-x86.exe
   - x86 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具 (x86)\网络巡检工具.exe`，快捷方式名 `网络巡检工具 (32 位)`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
 - 安装包仅包含 `网络巡检工具.exe`，不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
-- 支持静默安装：`msiexec /i dist\网络巡检工具-0.3.2-windows-x64.msi /qn`，卸载：`msiexec /x dist\网络巡检工具-0.3.2-windows-x64.msi /qn`
+- 支持静默安装：`msiexec /i dist/netinspect-0.3.2-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.2-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 

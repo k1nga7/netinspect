@@ -28,7 +28,7 @@ if errorlevel 1 (
 )
 "%PY32%" "%~dp0build_exe.py" --no-install
 if errorlevel 1 goto :fail
-"%PY64%" "%~dp0build_msi.py" --exe "%~dp0dist\网络巡检工具-0.3.2-windows-x86.exe"
+"%PY64%" "%~dp0build_msi.py" --exe "%~dp0dist\netinspect-0.3.2-windows-x86.exe"
 if errorlevel 1 goto :fail
 
 :done
