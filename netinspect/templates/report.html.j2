@@ -98,6 +98,8 @@
 </header>
 
 {% set sc = r.summary.severity_counts %}
+{% set mons = r.monitoring or {} %}
+{% set mon_tools = mons.tools or [] %}
 <div class="health {{ r.health }}">
   <span>{% if r.health == 'ok' %}✔{% elif r.health == 'warning' %}⚠{% else %}✖{% endif %}</span>
   <span>整体状态：{{ r.summary.health_label }}
@@ -112,7 +114,7 @@
   <div class="stat critical"><div class="label">严重</div><div class="value">{{ sc.critical }}</div><div class="sub">需立即处理</div></div>
   <div class="stat warning"><div class="label">警告</div><div class="value">{{ sc.warning }}</div><div class="sub">建议尽快核实</div></div>
   <div class="stat info"><div class="label">提示</div><div class="value">{{ sc.info }}</div><div class="sub">关注/优化建议</div></div>
-  <div class="stat"><div class="label">Zabbix 数据</div><div class="value" style="font-size:18px;padding-top:6px">{% if z.status == 'ok' %}已汇总 {{ z.host_count }} 台{% elif z.status == 'error' %}汇总失败{% else %}已跳过{% endif %}</div><div class="sub">只读 API / 仅内网白名单</div></div>
+  <div class="stat"><div class="label">监控汇总</div><div class="value" style="font-size:18px;padding-top:6px">{% if z.status == 'ok' or mons.ok_count %}已汇总{% if z.status == 'ok' %} Zabbix{% endif %}{% if mons.ok_count %}{% if z.status == 'ok' %} + {% else %} {% endif %}{{ mons.ok_count }} 个工具{% endif %}{% elif z.status == 'error' or mons.error_count %}汇总失败/部分失败{% else %}已跳过{% endif %}</div><div class="sub">只读 API / 仅内网白名单</div></div>
 </div>
 
 <section class="card" id="findings">
@@ -368,8 +370,52 @@
   {% endif %}
 </section>
 
+<section class="card" id="monitoring">
+  <h2>监控汇总（Prometheus / Grafana / Nagios / Nightingale / WGCLOUD） <span class="count">只读采集</span></h2>
+  {% if mon_tools %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>监控工具</th><th>状态</th><th>地址</th><th>对象数</th><th>当前问题</th><th>说明</th></tr></thead>
+      <tbody>
+      {% for t in mon_tools %}
+        <tr>
+          <td style="font-weight:600">{{ t.label }}</td>
+          <td><span class="badge {{ 'ok' if t.status == 'ok' else 'critical' }}">{{ '成功' if t.status == 'ok' else '失败' }}</span></td>
+          <td class="mono small">{{ t.url }}</td>
+          <td>{{ t.target_count if t.target_count is not none else '—' }}</td>
+          <td>{% if t.problem_count %}<span class="badge warning">{{ t.problem_count }} 条</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+          <td class="small">{{ t.message or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% for t in mon_tools %}
+    {% if t.problems %}
+    <details class="target" style="margin-top:10px">
+      <summary>
+        <span class="caret">▶</span><span class="tname">{{ t.label }}</span>
+        <span class="badge warning">问题 {{ t.problems|length }} 条</span>
+        <span class="mono muted small">{{ t.url }}</span>
+      </summary>
+      <div class="target-body">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>问题</th><th>开始时间</th><th>详情</th></tr></thead>
+            <tbody>{% for p in t.problems %}<tr><td><span class="badge {{ p.severity }}">{{ severity_labels.get(p.severity, p.severity) }}</span></td><td>{{ p.name }}</td><td class="small">{{ p.since or '—' }}</td><td class="small">{{ p.detail or '—' }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+  {% endfor %}
+  {% else %}
+    <div class="notice">{{ mons.message or '未启用其他监控工具（可在主界面“监控汇总”页配置 Prometheus / Grafana / Nagios / Nightingale / WGCLOUD）' }}</div>
+  {% endif %}
+</section>
+
 <footer>
-  {{ tagline }} · netinspect v{{ version }} 自动生成 · 采集方式：SSH 只读命令 + Zabbix 只读数据（API 或只读数据库查询）· 不包含任何登录密码，配置差异中的敏感行已脱敏
+  {{ tagline }} · netinspect v{{ version }} 自动生成 · 采集方式：SSH 只读命令 + 监控汇总只读数据（Zabbix / Prometheus / Grafana / Nagios / Nightingale / WGCLOUD）· 不包含任何登录密码，配置差异中的敏感行已脱敏
 </footer>
 </div>
 

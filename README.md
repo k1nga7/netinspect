@@ -1,4 +1,4 @@
-# netinspect — 网络自动化巡检工具 (v0.3.4)
+# netinspect — 网络自动化巡检工具 (v0.3.5)
 
 > 网络设备/服务器 · 只读巡检 —— by: K1nga7
 
@@ -29,10 +29,10 @@
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `netinspect-0.3.4-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
-| `netinspect-0.3.4-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
-| `netinspect-0.3.4-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
-| `netinspect-0.3.4-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
+| `netinspect-0.3.5-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
+| `netinspect-0.3.5-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
+| `netinspect-0.3.5-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
+| `netinspect-0.3.5-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
 | `SHA256SUMS.txt` | - | 以上文件的 SHA-256 校验值 |
 
 ### 1.2 源码运行 / 二次开发
@@ -60,14 +60,15 @@ python -m netinspect --version
 - 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「网络巡检工具」**
 - 源码运行时：双击项目目录下的 `启动巡检工具.bat`，或执行 `python -m netinspect gui`
 
-界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.4`。
+界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.5`。
 
 界面包含四个标签页：
 
 | 标签页 | 功能 |
 |---|---|
-| **巡检** | 动态展示所有可用巡检区域及各自启用台数；勾选区域（默认勾选第一个区域，其余默认不勾选）后点击“开始巡检”，并发采集所选区域启用资产并生成报告。**没有任何区域定义时不显示复选框，直接显示“共计 N 台主机”，并巡检全部启用主机**。还提供：连通性检查（TCP + 凭据来源）、配置差异、打开最新报告 / 报告目录、历史记录、**清理旧记录**、管理区域… |
-| **资产管理** | 新增、编辑、启用/停用、删除、恢复删除、管理区域、从 CSV/YAML 导入资产；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
+| **巡检** | 动态展示所有可用巡检区域及各自启用台数；勾选区域（默认勾选第一个区域，其余默认不勾选）后点击“开始巡检”，并发采集所选区域启用资产并生成报告。**没有任何区域定义时不显示复选框，直接显示“共计 N 台主机”，并巡检全部启用主机**。还提供：**包含监控汇总** 开关、完成后自动打开报告、连通性检查（TCP + 凭据来源）、配置差异、打开最新报告 / 报告目录、历史记录、**清理旧记录**。首页不再放置“管理区域”（统一在“资产管理”页）与单独的 Zabbix 设置按钮，保持简洁 |
+| **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell 7 / MobaXterm / SecureCRT 后自动读取并导入）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
+| **监控汇总** | 独立配置页，按子标签配置常用监控工具的只读对接：**Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD**；支持 Token / 用户名密码（本机加密保存）、TLS 校验开关、超时与状态接口路径；底部“保存全部设置”写入本地覆盖清单 |
 | **忽略项** | 新增/编辑/删除忽略规则（对象、规则 ID、详情匹配、原因）；命中项不计入异常统计，报告中列在“已忽略项” |
 | **说明** | 使用说明与安全约定 |
 
@@ -149,12 +150,39 @@ suppressions:
 - 配置文件仅保存密文 `password_enc`，不保存明文；日志/报告/历史库不含密码
 - 配置 diff 中的敏感行（密码、密钥、SNMP 团体字等）自动脱敏后再入库与展示
 
-### 3.3 Zabbix 只读数据（Token 可选）
+### 3.3 Zabbix 只读数据（Token 可选，可在图形界面配置）
 
-- **可选方式**：用浏览器登录 Zabbix → 用户设置 → API 令牌 → 创建只读 Token，设置环境变量 `ZABBIX_TOKEN`；工具只调用 `host.get` / `problem.get` / `item.get` 只读接口
-- **未配置 Token 时**：当 `inventory.yaml` 中 `zabbix.enabled: true` 且 `zabbix.ssh_db_fallback: true`，工具使用 `zabbix.ssh_device_id` 对应资产的 SSH 凭据登录，仅执行 `SELECT` 只读查询本机 Zabbix 数据库（本地库连接信息取自配置），并在 SQL 层按 `include_networks` 网段白名单与 `exclude_name_keywords` 关键字过滤，不读取白名单外的主机
-- 示例清单默认 `zabbix.enabled: false`；启用后请将 `url`、`ssh_device_id`、`include_networks`、`exclude_name_keywords` 改为实际值
-- 两种方式之外的异常会在报告中显示跳过/失败原因，不影响 SSH 巡检本身
+**在哪里添加 Zabbix 服务器 / 监控主机：**
+
+1. **添加 Zabbix 服务器资产**：在“资产管理”中新增（或编辑）承载 Zabbix Server 的主机，填写 IP、SSH 端口、用户名及密码/会话文件（例如示例中的 `hq-monitor`）。该资产用于“SSH 只读查询 Zabbix 数据库”方式；如果只使用 API Token 方式，可不配置它的 SSH 凭据。
+2. **配置 Zabbix 接入**：进入独立的 **“监控汇总”** 标签页 → **Zabbix** 子页，设置：
+   - 是否启用 Zabbix 监控汇总；
+   - Zabbix 地址：**可直接填写 Zabbix 管理页面地址**（如 `http://192.0.2.163/` 或 `http://host/zabbix/`），保存后的“测试当前子页”和实际巡检会自动尝试 `同路径/api_jsonrpc.php`、`/zabbix/api_jsonrpc.php`、`/api_jsonrpc.php` 并识别可用的 JSON-RPC 接口；也可直接填写完整的 `.../api_jsonrpc.php` 地址（`api_jsonrpc.php` 是 POST JSON-RPC 接口，浏览器直接打开可能显示空白或 404，属正常现象）；
+   - API Token（可选，掩码输入，仅以本机加密形式保存为 `zabbix.token_enc`；`Token 环境变量名` 对应环境变量 / `.env` 优先）；
+   - 或勾选“未配置 Token 时经 Zabbix 服务器 SSH 只读查询本机数据库（仅 SELECT）”，并选择上一步添加的“Zabbix 服务器资产”；
+   - 监控网段白名单 `include_networks`、排除主机名关键字 `exclude_name_keywords`、每主机指标上限与超时时间。
+   保存后写入 `config/inventory.local.yaml` 的 `zabbix` 覆盖段，不修改基础清单，下次巡检生效；首页会显示当前 Zabbix 状态（未启用 / 只读 API / SSH 只读数据库）。
+3. **被监控主机**：由 Zabbix 平台自身维护（本工具不会向 Zabbix 添加或修改主机），巡检时按网段白名单与排除关键字**只读**拉取主机、当前问题与关键指标。在“资产管理”编辑资产时可填写 **“Zabbix 主机名（zabbix_host）”** 把 Zabbix 主机与 SSH 巡检对象关联；未关联的 Zabbix 主机仍会显示在报告“Zabbix 监控汇总”中，并标注“未纳入 SSH 巡检（仅 Zabbix 监控）”。
+
+**如何读取数据：**
+
+- **Token（API）方式**：环境变量 / `.env` 的 `ZABBIX_TOKEN`（或自定义 `token_env`）或“监控汇总 → Zabbix”中填写的加密 Token 优先；工具只调用 `host.get` / `problem.get` / `item.get` 只读接口。
+- **SSH 只读数据库方式**：未配置 Token 时，当 `zabbix.enabled: true` 且 `zabbix.ssh_db_fallback: true`，使用 `zabbix.ssh_device_id` 对应资产的 SSH 凭据登录 Zabbix 服务器，仅执行 `SELECT` 只读查询本机 Zabbix 数据库（数据库连接信息取自 `zabbix.db_conf`），并在 SQL 层按 `include_networks` 白名单与 `exclude_name_keywords` 关键字过滤，不读取白名单外的主机。
+- 首页“包含监控汇总”复选框控制本次巡检是否读取所有监控汇总（Zabbix 及其他监控工具；取消勾选或命令行 `--no-zabbix` 即全部跳过）；示例清单默认 `zabbix.enabled: false`。两种方式之外的异常会在报告中显示跳过/失败原因，不影响 SSH 巡检本身。
+
+**其他常用监控工具（“监控汇总”标签页 → 对应子页，只读 HTTP API）：**
+
+| 工具 | 默认读取接口 / 说明 | 认证与可配置项 |
+|---|---|---|
+| **Prometheus** | `GET /api/v1/targets`（抓取目标数与异常目标）、`GET /api/v1/alerts`（firing 告警） | Bearer Token（环境变量 `PROMETHEUS_TOKEN` 或本地加密）、Basic 认证、TLS 校验、超时 |
+| **Grafana** | `GET /api/health`、`GET /api/search?type=dash-db`（Dashboard 数）、`/api/alertmanager/grafana/api/v2/alerts`（回退 `/api/alerts`） | Bearer Token（`GRAFANA_TOKEN` 或本地加密）、TLS 校验、超时 |
+| **Nagios** | Nagios Core 状态 JSON CGI（默认 `/cgi-bin/statusjson.cgi?query=servicelist&formatoptions=json`），统计服务/主机数与 WARNING/CRITICAL/UNKNOWN | Basic 认证（用户名+密码，本地加密）、状态接口路径、TLS 校验、超时 |
+| **Nightingale（夜莺）** | 默认 `GET /api/n9e/self/status`（可按版本调整状态接口路径），自动识别返回 JSON 中的主机/告警列表 | Bearer Token（`NIGHTINGALE_TOKEN` 或本地加密）、Basic 认证、状态接口路径、TLS 校验、超时 |
+| **WGCLOUD** | 默认 `GET /api/host/list`（可按版本调整状态接口路径；留空仅探测服务地址），自动识别主机/告警列表 | Token/API Key（`WGCLOUD_TOKEN` 或本地加密）、Basic 认证、状态接口路径、TLS 校验、超时 |
+
+- **地址自动识别**：各工具子页的“服务地址”均可填写管理页面地址（如 Prometheus 的 `/graph`、Grafana 的 `/login` 或 `/d/xxx`、Nagios 的 `/nagios/` 页面）；点击底部 **“测试当前子页”** 或巡检时会自动去除页面路径并尝试常见 API 路径，识别成功后回填实际地址（界面修改需点击“保存全部设置”后生效）。Zabbix 的“测试当前子页”会验证并回填识别到的 `api_jsonrpc.php` 地址。
+- 以上工具的配置保存在 `config/inventory.local.yaml` 的 `monitoring` 段（Token/密码仅保存 `token_enc` / `password_enc` 密文），也可在基础清单 `inventory.yaml` 中预置 `monitoring:` 段。
+- 每个工具读取失败不会影响其他工具与 SSH 巡检；结果在报告“监控汇总（多工具）”中列出（工具、状态、对象数、问题数、告警明细）。Nightingale / WGCLOUD 不同版本 API 路径可能不同，可在对应子页调整“状态接口路径”；若返回内容不是标准列表结构，会标注“接口可访问，但未识别到标准主机/告警列表”。
 
 ---
 
@@ -301,13 +329,13 @@ netinspect/
     ├── latest.html           # 最近一次巡检报告（可直接浏览器打开）
     ├── latest_summary.json
     └── <巡检编号>/
-        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.4 与标语）
+        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.5 与标语）
         ├── summary.json      # 完整结构化数据
         ├── findings.csv      # 异常清单（UTF-8 BOM，Excel 可直接打开）
         └── raw/<设备ID>/*.txt  # 原始命令输出（配置明文不入报告）
 ```
 
-HTML 报告包含：整体状态与统计卡片（页眉显示工具版本与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表、配置变更 diff、Zabbix 监控汇总（SNMP / Agent 主机可用性、当前问题、关键指标）。
+HTML 报告包含：整体状态与统计卡片（页眉显示工具版本与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表、配置变更 diff、Zabbix 监控汇总（SNMP / Agent 主机可用性、当前问题、关键指标）、监控汇总（多工具：Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 的对象数、问题数与告警明细）。
 
 ---
 
@@ -316,12 +344,16 @@ HTML 报告包含：整体状态与统计卡片（页眉显示工具版本与标
 ```
 netinspect/
 ├── netinspect/
-│   ├── __init__.py           # 版本 0.3.4 / APP_NAME / TAGLINE
+│   ├── __init__.py           # 版本 0.3.5 / APP_NAME / TAGLINE
 │   ├── cli.py                # CLI 入口（run/list/check/history/diff/cleanup/gui）
 │   ├── gui.py                # 图形界面主窗口（巡检/动态区域/区域管理/清理/历史）
-│   ├── gui_tabs.py           # 资产管理页、忽略项管理页、区域管理对话框
+│   ├── gui_tabs.py           # 资产管理页（含批量删除/一键读取会话）、忽略项管理页、区域管理对话框
 │   ├── gui_forms.py          # 资产（密码+会话文件）、忽略项编辑对话框
-│   ├── overlay.py            # inventory.local.yaml 覆盖层、区域增删、资产导入
+│   ├── gui_sessions.py       # 一键读取会话对话框（勾选 Xshell 7 / MobaXterm / SecureCRT）
+│   ├── gui_monitoring.py     # “监控汇总”标签页（Zabbix/Prometheus/Grafana/Nagios/Nightingale/WGCLOUD）
+│   ├── monitoring.py         # Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 只读采集
+│   ├── session_import.py     # 会话文件扫描元数据解析与导入资产覆盖层
+│   ├── overlay.py            # inventory.local.yaml 覆盖层（资产/区域/忽略项/Zabbix/monitoring 设置）、资产导入
 │   ├── credstore.py          # 本地密码加密存储（DPAPI / Fernet）
 │   ├── sessions.py           # Xshell 7 / MobaXterm / SecureCRT 会话读取
 │   ├── scrt.py               # SecureCRT Password V2 解密
@@ -350,7 +382,7 @@ netinspect/
 ├── tests/test_netinspect.py  # 离线单测
 ├── config/                   # 示例清单、示例导入模板、阈值
 ├── .env.example              # 可选的环境变量凭据覆盖模板
-└── pyproject.toml            # 版本 0.3.4
+└── pyproject.toml            # 版本 0.3.5
 ```
 
 ### 离线测试
@@ -359,7 +391,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 33 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 白名单 SQL、配置 diff 脱敏、报告渲染（含版本/标语/通用文案）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 41 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 白名单 SQL 与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 
@@ -386,8 +418,8 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.4-windows-x64/`、`dist/netinspect-0.3.4-windows-x64-portable.zip`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.4-windows-x86/`、`dist/netinspect-0.3.4-windows-x86-portable.zip`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.5-windows-x64/`、`dist/netinspect-0.3.5-windows-x64-portable.zip`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.5-windows-x86/`、`dist/netinspect-0.3.5-windows-x86-portable.zip`
 - 默认输出名由版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
 - 可选参数：`--skip-zip` 只生成目录；`--clean-only` 仅清理 `build/` 与 `*.spec`
 
@@ -401,12 +433,12 @@ PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --dir dist/netinspect-0.3.4-windows-x64
-python build_msi.py --dir dist/netinspect-0.3.4-windows-x86
+python build_msi.py --dir dist/netinspect-0.3.5-windows-x64
+python build_msi.py --dir dist/netinspect-0.3.5-windows-x86
 # 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套目录版/zip + msi）
 ```
 
-产物：`dist/netinspect-0.3.4-windows-x64.msi`、`dist/netinspect-0.3.4-windows-x86.msi`。
+产物：`dist/netinspect-0.3.5-windows-x64.msi`、`dist/netinspect-0.3.5-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
 - `build_msi.py` 读取目录中 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
@@ -416,7 +448,7 @@ python build_msi.py --dir dist/netinspect-0.3.4-windows-x86
   - x86 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具 (x86)\网络巡检工具.exe`，快捷方式名 `网络巡检工具 (32 位)`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
 - 安装包不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
-- 支持静默安装：`msiexec /i dist/netinspect-0.3.4-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.4-windows-x64.msi /qn`
+- 支持静默安装：`msiexec /i dist/netinspect-0.3.5-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.5-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 

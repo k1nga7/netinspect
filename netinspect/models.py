@@ -112,6 +112,7 @@ class RunResult:
     duration_sec: float = 0.0
     targets: list[TargetResult] = field(default_factory=list)
     zabbix: dict[str, Any] = field(default_factory=dict)
+    monitoring: dict[str, Any] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
     health: str = "ok"
     summary: dict[str, Any] = field(default_factory=dict)
@@ -159,6 +160,7 @@ class RunResult:
             "settings": self.settings,
             "targets": [t.to_dict(include_raw=include_raw) for t in self.targets],
             "zabbix": self.zabbix,
+            "monitoring": self.monitoring,
             "suppressed": self.suppressed,
         }
 
@@ -168,7 +170,7 @@ class RunResult:
             run_id=d["run_id"], started_at=d.get("started_at", ""),
             finished_at=d.get("finished_at", ""), duration_sec=d.get("duration_sec", 0.0),
             targets=[TargetResult.from_dict(t) for t in d.get("targets", [])],
-            zabbix=d.get("zabbix", {}), settings=d.get("settings", {}),
+            zabbix=d.get("zabbix", {}), monitoring=d.get("monitoring", {}) or {}, settings=d.get("settings", {}),
             health=d.get("health", "ok"), summary=d.get("summary", {}),
             suppressed=d.get("suppressed", []),
         )

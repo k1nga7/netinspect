@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set "PYTHONIOENCODING=utf-8"
 echo ============================================================
-echo   网络巡检工具 v0.3.4 - 生成便携目录版(zip)与 msi 安装包
+echo   网络巡检工具 v0.3.5 - 生成便携目录版(zip)与 msi 安装包
 echo   网络设备/服务器 · 只读巡检 —— by: K1nga7
 echo ============================================================
 set "PY64=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
@@ -28,7 +28,7 @@ if errorlevel 1 (
 )
 "%PY32%" "%~dp0build_exe.py" --no-install
 if errorlevel 1 goto :fail
-"%PY64%" "%~dp0build_msi.py" --dir "%~dp0dist\netinspect-0.3.4-windows-x86"
+"%PY64%" "%~dp0build_msi.py" --dir "%~dp0dist\netinspect-0.3.5-windows-x86"
 if errorlevel 1 goto :fail
 
 :done

@@ -83,6 +83,10 @@ class InspectApp:
 
         self.tab_assets = AssetTab(self.notebook, self)
         self.notebook.add(self.tab_assets, text="  资产管理  ")
+        from .gui_monitoring import MonitoringTab
+
+        self.tab_monitoring = MonitoringTab(self.notebook, self)
+        self.notebook.add(self.tab_monitoring, text="  监控汇总  ")
         self.tab_ignore = SuppressionTab(self.notebook, self)
         self.notebook.add(self.tab_ignore, text="  忽略项  ")
 
@@ -92,7 +96,7 @@ class InspectApp:
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self._refresh_buttons()
-        self._append(f"欢迎使用{APP_NAME} v{__version__}。勾选巡检区域后点击“开始巡检”，将并发采集所选区域的启用资产（含 Zabbix 汇总）；未选择区域时默认巡检全部启用主机。\n")
+        self._append(f"欢迎使用{APP_NAME} v{__version__}。勾选巡检区域后点击“开始巡检”，将并发采集所选区域的启用资产（含监控汇总）；未选择区域时默认巡检全部启用主机。\n")
         self.root.after(120, self._poll_queue)
 
     # ------------------------------------------------------------------
@@ -108,9 +112,6 @@ class InspectApp:
         tk.Label(inner, text="巡检区域：", bg="#ffffff", font=("Microsoft YaHei UI", 10, "bold")).pack(side="left")
         self.region_row = tk.Frame(inner, bg="#ffffff")
         self.region_row.pack(side="left", padx=(4, 0))
-        tk.Button(inner, text="管理区域…", command=lambda: self.tab_assets.manage_regions(),
-                  relief="flat", bg="#eef2ff", fg="#1d4ed8", activebackground="#e0e7ff",
-                  font=("Microsoft YaHei UI", 8), padx=8, pady=2, cursor="hand2").pack(side="right")
 
         scope_row = tk.Frame(opt, bg="#ffffff")
         scope_row.pack(fill="x", padx=14, pady=(0, 4))
@@ -124,7 +125,7 @@ class InspectApp:
         opt2.pack(fill="x", padx=14, pady=(0, 10))
         self.zabbix_var = tk.BooleanVar(value=True)
         self.auto_open_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(opt2, text="包含 Zabbix 监控汇总", variable=self.zabbix_var, bg="#ffffff",
+        tk.Checkbutton(opt2, text="包含监控汇总", variable=self.zabbix_var, bg="#ffffff",
                        activebackground="#ffffff", font=("Microsoft YaHei UI", 9)).pack(side="left")
         tk.Checkbutton(opt2, text="完成后自动用浏览器打开报告", variable=self.auto_open_var, bg="#ffffff",
                        activebackground="#ffffff", font=("Microsoft YaHei UI", 9)).pack(side="left", padx=(18, 0))
@@ -177,11 +178,18 @@ class InspectApp:
             "1. 巡检：在首页勾选巡检区域（可多选；默认勾选第一个区域，其余默认不勾选；未选择区域时显示“共计 N 台主机”并巡检全部启用主机），\n"
             "   点击“开始巡检”。资产启用/停用后，首页的区域台数会自动更新。\n"
             "   巡检结果生成中文 HTML / JSON / CSV，保存在 reports 目录，并自动更新 latest.html。\n\n"
-            "2. 资产管理：可新增、编辑、删除、启用/停用、导入（CSV / YAML）资产。\n"
+            "2. 资产管理：可新增、编辑、批量删除（按住 Ctrl / Shift 多选）、恢复删除、管理区域、启用/停用、\n"
+            "   一键读取会话文件（勾选 Xshell 7 / MobaXterm / SecureCRT，自动读取本机会话并导入）、导入资产（CSV / YAML）。\n"
             "   新增/编辑时直接填写“密码 + 会话文件（可选）”：密码掩码输入，仅以加密形式保存在本机配置文件中，\n"
             "   不会明文显示或写入报告；导入 CSV 模板时可直接填写 password 列，导入时自动加密存储。\n"
             "   图形界面的修改写入 config/inventory.local.yaml，不修改带注释的基础清单；基础资产删除后可恢复。\n\n"
-            "3. 巡检区域：可点击“管理区域…”自建区域（字母、数字、汉字、-、_，最长 16 位）；\n"
+            "2.1 监控汇总：独立“监控汇总”标签页可只读对接 Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD。\n"
+            "   Zabbix：先在“资产管理”添加 Zabbix 服务器资产（主机、SSH 用户名、密码/会话文件），再到“监控汇总 → Zabbix”填写\n"
+            "   API 地址、可选 API Token（本地加密保存）或启用 SSH 只读数据库回退并选择该服务器资产，设置网段白名单与排除关键字。\n"
+            "   Prometheus / Grafana / Nagios / Nightingale / WGCLOUD：在对应子页填写服务地址、Token 或登录凭据后保存。\n"
+            "   被监控对象由各监控平台自身维护，本工具仅只读拉取；Zabbix 主机可在资产编辑中填写“Zabbix 主机名”与 SSH 巡检对象关联。\n"
+            "   首页“包含监控汇总”复选框控制本次巡检是否读取所有监控汇总，取消勾选即跳过。\n\n"
+            "3. 巡检区域：可在“资产管理 → 管理区域…”中自建区域（字母、数字、汉字、-、_，最长 16 位）；\n"
             "   区域下仍有资产时不能删除该区域，需先把资产改到其他区域。\n\n"
             "4. 忽略项：对已确认正常的发现项设置忽略规则，命中后不计入异常统计与健康状态，\n"
             "   报告中会单独列出“已忽略项”及原因。rule_id 支持 * 或前缀通配（如 linux.disk.*）。\n\n"
@@ -287,12 +295,19 @@ class InspectApp:
             self._rebuild_region_checks()
             self._refresh_scope()
         elif current == 2:
+            self.tab_monitoring.refresh()
+        elif current == 3:
             self.tab_ignore.refresh()
 
     def on_inventory_changed(self) -> None:
         self._rebuild_region_checks()
         self._refresh_scope()
         self._append("资产 / 忽略项 / 区域已更新，下次巡检立即生效。")
+        if hasattr(self, "tab_monitoring"):
+            try:
+                self.tab_monitoring.refresh()
+            except Exception:  # noqa: BLE001
+                pass
 
     # ------------------------------------------------------------------
     def _refresh_buttons(self) -> None:

@@ -612,7 +612,7 @@ class HistoryAndReportTests(unittest.TestCase):
             self.assertIn("网络自动化巡检报告", html)
             self.assertIn("测试Linux", html)
             self.assertIn("网络设备/服务器 · 只读巡检 —— by: K1nga7", html)
-            self.assertIn("v0.3.4", html)
+            self.assertIn("v0.3.5", html)
             self.assertNotIn("OpenVPN", html)
             self.assertTrue(Path(paths["csv"]).is_file())
             self.assertTrue(Path(paths["json"]).is_file())
@@ -828,6 +828,358 @@ class RunnerFlowTests(unittest.TestCase):
             finally:
                 store.close()
             os.environ.pop("TEST_PW", None)
+
+
+class ZabbixSettingsTests(unittest.TestCase):
+    def test_zabbix_overlay_override_and_encrypted_token(self):
+        from netinspect.config import resolve_zabbix_token
+        from netinspect.credstore import encrypt_secret
+        from netinspect.monitoring import monitoring_summary_text, resolve_tool_secret
+        from netinspect.overlay import empty_overlay, local_path, save_overlay
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "config").mkdir()
+            inv_path = root / "config" / "inventory.yaml"
+            inv_path.write_text(yaml.safe_dump({
+                "settings": {"report_dir": "../reports", "data_dir": "../data"},
+                "zabbix": {
+                    "enabled": False, "url": "http://base.example/api_jsonrpc.php", "token_env": "TEST_ZBX_TOKEN",
+                    "ssh_db_fallback": True, "ssh_device_id": "mon", "db_conf": "/etc/zabbix/zabbix_server.conf",
+                    "timeout": 20, "db_timeout": 45, "include_networks": ["127.0.0.0/8"],
+                    "exclude_name_keywords": ["IDC"], "max_items_per_host": 60,
+                },
+                "devices": [{"id": "mon", "name": "监控服务器", "region": "HQ", "os": "linux", "host": "192.0.2.20"}],
+            }, allow_unicode=True), encoding="utf-8")
+            ov = empty_overlay()
+            ov["zabbix"] = {
+                "enabled": True, "url": "http://zabbix.example/api_jsonrpc.php",
+                "token_enc": encrypt_secret("secret-token-xyz"),
+                "include_networks": ["192.0.2.0/24", "198.51.100.0/24"],
+            }
+            ov["monitoring"] = {
+                "prometheus": {"enabled": True, "url": "http://prom.example:9090",
+                               "token_enc": encrypt_secret("prom-secret-abc")},
+            }
+            save_overlay(local_path(inv_path), ov)
+            raw_local = local_path(inv_path).read_text(encoding="utf-8")
+            self.assertNotIn("secret-token-xyz", raw_local)
+            self.assertNotIn("prom-secret-abc", raw_local)
+            inv = load_inventory(inv_path)
+            z = inv.zabbix
+            self.assertTrue(z["enabled"])
+            self.assertEqual(z["url"], "http://zabbix.example/api_jsonrpc.php")
+            self.assertEqual(z["include_networks"], ["192.0.2.0/24", "198.51.100.0/24"])
+            # 本地覆盖层只覆盖了部分键，其余沿用基础清单
+            self.assertTrue(z["ssh_db_fallback"])
+            self.assertEqual(z["max_items_per_host"], 60)
+            self.assertEqual(z["exclude_name_keywords"], ["IDC"])
+            old = os.environ.pop("TEST_ZBX_TOKEN", None)
+            try:
+                self.assertEqual(resolve_zabbix_token(z), "secret-token-xyz")
+                os.environ["TEST_ZBX_TOKEN"] = "env-token-override"
+                self.assertEqual(resolve_zabbix_token(z), "env-token-override")
+            finally:
+                os.environ.pop("TEST_ZBX_TOKEN", None)
+                if old is not None:
+                    os.environ["TEST_ZBX_TOKEN"] = old
+            self.assertTrue(inv.monitoring["prometheus"]["enabled"])
+            self.assertEqual(resolve_tool_secret(inv.monitoring["prometheus"], "token_enc", "token_env"), "prom-secret-abc")
+            status = monitoring_summary_text(z, inv.monitoring)
+            self.assertIn("Zabbix", status)
+            self.assertIn("Prometheus", status)
+            self.assertNotIn("secret-token-xyz", status)
+            self.assertNotIn("prom-secret-abc", status)
+            # 未启用任何监控工具
+            self.assertIn("未启用", monitoring_summary_text({"enabled": False}, {}))
+
+
+class MonitoringCollectorTests(unittest.TestCase):
+    class _Resp:
+        def __init__(self, status_code=200, payload=None):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            if isinstance(self._payload, Exception):
+                raise self._payload
+            return self._payload
+
+    def test_zabbix_page_url_auto_discovery(self):
+        from netinspect.monitoring import discover_zabbix_api, test_connection, zabbix_api_candidates
+
+        c1 = zabbix_api_candidates("http://192.0.2.163/")
+        self.assertIn("http://192.0.2.163/api_jsonrpc.php", c1)
+        self.assertIn("http://192.0.2.163/zabbix/api_jsonrpc.php", c1)
+        c2 = zabbix_api_candidates("http://192.0.2.163/zabbix/")
+        self.assertEqual(c2[0], "http://192.0.2.163/zabbix/api_jsonrpc.php")
+        c3 = zabbix_api_candidates("http://192.0.2.163/zabbix/index.php")
+        self.assertIn("http://192.0.2.163/zabbix/api_jsonrpc.php", c3)
+        c4 = zabbix_api_candidates("192.0.2.163")
+        self.assertTrue(c4 and c4[0].startswith("http://192.0.2.163/"))
+
+        calls = []
+
+        def fake_post(url, json=None, headers=None, timeout=None, verify=None):
+            calls.append(url)
+            if url.endswith("/zabbix/api_jsonrpc.php"):
+                return self._Resp(200, {"jsonrpc": "2.0", "result": "7.0.0", "id": 1})
+            # 首页/错误路径返回 HTML（非 JSON）
+            return type("HtmlResp", (), {"status_code": 200, "json": lambda self: (_ for _ in ()).throw(ValueError("html"))})()
+
+        with patch("requests.post", side_effect=fake_post):
+            api = discover_zabbix_api("http://zbx.example/zabbix/")
+            self.assertEqual(api, "http://zbx.example/zabbix/api_jsonrpc.php")
+            res_ok = test_connection("zabbix", {"url": "http://zbx.example/"})
+            self.assertEqual(res_ok["status"], "ok")
+            self.assertTrue(res_ok["resolved_url"].endswith("/zabbix/api_jsonrpc.php"))
+        with patch("requests.post", side_effect=lambda *a, **k: self._Resp(404, {})):
+            res_bad = test_connection("zabbix", {"url": "http://zbx.example/"})
+            self.assertEqual(res_bad["status"], "error")
+            self.assertIn("已自动尝试", res_bad["message"])
+
+    def test_prometheus_collector(self):
+        from netinspect.monitoring import collect_prometheus
+
+        calls = []
+
+        def fake_get(url, headers=None, auth=None, timeout=None, verify=None):
+            calls.append((url, headers or {}))
+            if url.endswith("/api/v1/targets"):
+                return self._Resp(200, {"status": "success", "data": {"activeTargets": [
+                    {"labels": {"job": "node", "instance": "192.0.2.10:9100"}, "health": "up"},
+                    {"labels": {"job": "switch", "instance": "192.0.2.1:9116"}, "health": "down",
+                     "scrapeUrl": "http://192.0.2.1:9116/metrics", "lastError": "connection refused"},
+                ]}})
+            if url.endswith("/api/v1/alerts"):
+                return self._Resp(200, {"status": "success", "data": {"alerts": [
+                    {"state": "firing", "labels": {"alertname": "CpuHigh", "severity": "critical"},
+                     "annotations": {"summary": "CPU 使用率过高"}, "activeAt": "2026-01-01T00:00:00Z"},
+                    {"state": "pending", "labels": {"alertname": "MemHigh"}, "annotations": {}, "activeAt": ""},
+                ]}})
+            return self._Resp(404, {})
+
+        with patch("requests.get", side_effect=fake_get):
+            res = collect_prometheus({"url": "http://prom.example:9090/", "token_env": "TEST_PROM_TOKEN"})
+            os.environ["TEST_PROM_TOKEN"] = "prom-token"
+            try:
+                res = collect_prometheus({"url": "http://prom.example:9090/", "token_env": "TEST_PROM_TOKEN"})
+            finally:
+                os.environ.pop("TEST_PROM_TOKEN", None)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["target_count"], 2)
+        self.assertEqual(res["problem_count"], 2)
+        names = [p["name"] for p in res["problems"]]
+        self.assertTrue(any("抓取目标异常" in n for n in names))
+        self.assertTrue(any("CPU 使用率过高" in n for n in names))
+        self.assertEqual(next(p for p in res["problems"] if "CPU" in p["name"])["severity"], "critical")
+        self.assertTrue(any(h.get("Authorization") == "Bearer prom-token" for _u, h in calls))
+
+    def test_grafana_collector(self):
+        from netinspect.monitoring import collect_grafana
+
+        def fake_get(url, headers=None, auth=None, timeout=None, verify=None):
+            if url.endswith("/api/health"):
+                return self._Resp(200, {"database": "ok", "version": "11.1.0"})
+            if "/api/search" in url:
+                return self._Resp(200, [{"title": "d1"}, {"title": "d2"}, {"title": "d3"}])
+            if url.endswith("/api/alertmanager/grafana/api/v2/alerts"):
+                return self._Resp(200, [
+                    {"status": {"state": "active"}, "labels": {"alertname": "DiskFull", "severity": "critical"},
+                     "annotations": {"summary": "磁盘将满"}, "startsAt": "2026-01-01T00:00:00Z"},
+                    {"status": {"state": "suppressed"}, "labels": {"alertname": "Test"}, "annotations": {}, "startsAt": ""},
+                    {"status": {"state": "resolved"}, "labels": {"alertname": "Old"}, "annotations": {}, "startsAt": ""},
+                ])
+            return self._Resp(404, {})
+
+        with patch("requests.get", side_effect=fake_get):
+            res = collect_grafana({"url": "http://grafana.example:3000", "token_env": "TEST_GRAFANA_TOKEN"})
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["target_count"], 3)
+        self.assertEqual([p["severity"] for p in res["problems"]], ["critical", "warning"])
+        self.assertIn("11.1.0", res["message"])
+        # 填写管理页面地址（带 UI 路径）也能自动识别到服务根地址
+        with patch("requests.get", side_effect=fake_get):
+            res2 = collect_grafana({"url": "http://grafana.example:3000/login"})
+        self.assertEqual(res2["status"], "ok")
+        self.assertEqual(res2["url"], "http://grafana.example:3000")
+
+    def test_prometheus_page_url_auto_detect(self):
+        from netinspect.monitoring import collect_prometheus
+
+        def fake_get(url, headers=None, auth=None, timeout=None, verify=None):
+            if url == "http://prom.example:9090/api/v1/targets":
+                return self._Resp(200, {"status": "success", "data": {"activeTargets": [
+                    {"labels": {"job": "node", "instance": "192.0.2.10:9100"}, "health": "up"},
+                ]}})
+            if url == "http://prom.example:9090/api/v1/alerts":
+                return self._Resp(200, {"status": "success", "data": {"alerts": []}})
+            return self._Resp(404, {})
+
+        with patch("requests.get", side_effect=fake_get):
+            base = collect_prometheus({"url": "http://prom.example:9090/graph"})
+            missing_scheme = collect_prometheus({"url": "prom.example:9090"})
+        self.assertEqual((base["status"], base["target_count"], base["problem_count"]), ("ok", 1, 0))
+        self.assertEqual(base["url"], "http://prom.example:9090")
+        self.assertEqual(missing_scheme["status"], "ok")
+
+    def test_nagios_and_generic_collectors(self):
+        from netinspect.monitoring import collect_monitoring, collect_nagios
+
+        def fake_get(url, headers=None, auth=None, timeout=None, verify=None):
+            if "nagios.example" in url:
+                return self._Resp(200, {"data": {"servicelist": [
+                    {"host_name": "sw1", "service_description": "PING", "current_state": 0},
+                    {"host_name": "sw2", "service_description": "HTTP", "current_state": 2},
+                    {"host_name": "sw3", "service_description": "SSH", "current_state": 1},
+                ]}})
+            if "nightingale.example" in url:
+                return self._Resp(200, {"data": {"list": [
+                    {"name": "host1", "status": "online"}, {"name": "host2", "status": "offline"},
+                ], "total": 2}})
+            if "wgcloud.example" in url:
+                return self._Resp(200, {"data": {"hosts": [{"hostname": "srv1", "status": "up"}], "alertCount": 0}})
+            if "broken.example" in url:
+                return self._Resp(500, {})
+            return self._Resp(404, {})
+
+        with patch("requests.get", side_effect=fake_get):
+            ng = collect_nagios({"url": "http://nagios.example/nagios"})
+            self.assertEqual(ng["target_count"], 3)
+            self.assertEqual(ng["problem_count"], 2)
+            sev = {p["name"]: p["severity"] for p in ng["problems"]}
+            self.assertEqual(sev["sw2/HTTP"], "critical")
+            self.assertEqual(sev["sw3/SSH"], "warning")
+            agg = collect_monitoring({
+                "prometheus": {"enabled": True, "url": "http://nightingale.example", "status_path": "/api/x"},
+                "grafana": {"enabled": False, "url": "http://unused"},
+                "nightingale": {"enabled": True, "url": "http://nightingale.example"},
+                "wgcloud": {"enabled": True, "url": "http://wgcloud.example"},
+            })
+        # prometheus 指向通用夜莺 JSON：/api/v1/targets 等返回同样 payload，无法识别 targets 但 alerts 也为空 → 状态 ok 且 target_count None
+        by_tool = {t["tool"]: t for t in agg["tools"]}
+        self.assertNotIn("grafana", by_tool)
+        self.assertEqual(by_tool["nightingale"]["target_count"], 2)
+        self.assertEqual(by_tool["nightingale"]["problem_count"], 1)
+        self.assertEqual(by_tool["wgcloud"]["target_count"], 1)
+        self.assertEqual(by_tool["wgcloud"]["problem_count"], 0)
+        self.assertIn(agg["status"], ("ok", "partial"))
+        with patch("requests.get", side_effect=fake_get):
+            bad = collect_monitoring({"prometheus": {"enabled": True, "url": "http://broken.example"},
+                                      "nightingale": {"enabled": True, "url": "http://nightingale.example"}})
+        self.assertEqual(bad["status"], "partial")
+        self.assertEqual(bad["ok_count"], 1)
+        self.assertEqual(bad["error_count"], 1)
+        self.assertIn("HTTP 500", next(t for t in bad["tools"] if t["tool"] == "prometheus")["message"])
+
+
+class SessionImportTests(unittest.TestCase):
+    def _make_sessions(self, root: Path):
+        xdir = root / "xshell_sessions"
+        (xdir / "sub").mkdir(parents=True)
+        (xdir / "sub" / "h3c-core.xsh").write_text(
+            "[SessionInfo]\nVersion=7.0\n[CONNECTION]\nProtocol=SSH\nHost=192.0.2.3\nPort=22\n"
+            "[CONNECTION:AUTHENTICATION]\nUserName=netadmin\nPassword=ZmFrZQ==\n", encoding="utf-8")
+        (xdir / "serial-only.xsh").write_text(
+            "[SessionInfo]\nVersion=7.0\n[CONNECTION]\nProtocol=Serial\nHost=COM3\nPort=0\n"
+            "[CONNECTION:AUTHENTICATION]\nUserName=\n", encoding="utf-8")
+        moba = root / "MobaXterm.ini"
+        moba.write_text(
+            "[Bookmarks]\nSubRep=\nImgNum=42\n核心网-华三=0#0#0%192.0.2.3%22%admin%#0%0\n"
+            "分支服务器=0#0#0%192.0.2.5%2222%root%#0%0\n"
+            "[Passwords]\nadmin@192.0.2.3=cipherA\n", encoding="utf-8")
+        sdir = root / "scrt_sessions"
+        (sdir / "core").mkdir(parents=True)
+        (sdir / "core" / "cisco-sw.ini").write_text(
+            'S:"Protocol Name"=SSH2\nS:"Hostname"=192.0.2.4\nS:"Username"=admin\n'
+            'D:"Port"=00000016\nD:"Password V2"=03:abcd\n', encoding="utf-8")
+        (sdir / "__Workspace").mkdir()
+        (sdir / "__Workspace" / "ignored.ini").write_text('S:"Hostname"=192.0.2.200\n', encoding="utf-8")
+        (sdir / "telnet.ini").write_text(
+            'S:"Protocol Name"=Telnet\nS:"Hostname"=192.0.2.201\nS:"Username"=admin\n', encoding="utf-8")
+        return xdir, moba, sdir
+
+    def test_scan_three_clients_metadata_only(self):
+        from netinspect.session_import import scan_sessions
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            xdir, moba, sdir = self._make_sessions(root)
+            info = scan_sessions(["xshell", "moba", "scrt"], xshell_dirs=[xdir], moba_ini=moba, scrt_dir=sdir,
+                                 moba_registry=False)
+            self.assertEqual(info["errors"], [])
+            self.assertEqual(len(info["sessions"]), 4)
+            by_key = {(s["client"], s["name"]): s for s in info["sessions"]}
+            xs = by_key[("xshell", "h3c-core")]
+            self.assertEqual((xs["host"], xs["port"], xs["username"]), ("192.0.2.3", 22, "netadmin"))
+            self.assertTrue(xs["has_password"])
+            self.assertTrue(xs["session_file"].endswith("h3c-core.xsh"))
+            moba_h3c = by_key[("moba", "核心网-华三")]
+            self.assertEqual((moba_h3c["host"], moba_h3c["port"], moba_h3c["username"]), ("192.0.2.3", 22, "admin"))
+            self.assertTrue(moba_h3c["has_password"])
+            self.assertIn("::核心网-华三", moba_h3c["session_file"])
+            moba_srv = by_key[("moba", "分支服务器")]
+            self.assertEqual((moba_srv["host"], moba_srv["port"], moba_srv["username"]), ("192.0.2.5", 2222, "root"))
+            self.assertFalse(moba_srv["has_password"])
+            sc = by_key[("scrt", "cisco-sw")]
+            self.assertEqual((sc["host"], sc["port"], sc["username"]), ("192.0.2.4", 22, "admin"))
+            self.assertTrue(sc["has_password"])
+            self.assertEqual(Path(sc["session_file"]).name, "cisco-sw.ini")
+            self.assertIn("core", Path(sc["session_file"]).parts)
+            # 只扫描勾选的客户端
+            only_x = scan_sessions(["xshell"], xshell_dirs=[xdir])
+            self.assertEqual([s["client"] for s in only_x["sessions"]], ["xshell"])
+            self.assertEqual(list(only_x["status"]), ["xshell"])
+            # 未保存密码不写入明文密码字段
+            for s in info["sessions"]:
+                self.assertNotIn("password", s)
+
+    def test_apply_session_import_creates_updates_and_skips_idc(self):
+        from netinspect.session_import import apply_session_import, scan_sessions
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            xdir, moba, sdir = self._make_sessions(root)
+            (root / "config").mkdir()
+            inv_path = root / "config" / "inventory.yaml"
+            inv_path.write_text(yaml.safe_dump({
+                "settings": {"report_dir": "../reports", "data_dir": "../data"},
+                "zabbix": {"enabled": False},
+                "regions": ["HQ", "BRANCH"],
+                "devices": [{"id": "existing-cisco", "name": "已有思科交换机", "region": "HQ", "os": "cisco_ios",
+                             "role": "switch", "host": "192.0.2.4", "port": 22, "username": "admin"}],
+            }, allow_unicode=True), encoding="utf-8")
+            info = scan_sessions(["xshell", "moba", "scrt"], xshell_dirs=[xdir], moba_ini=moba, scrt_dir=sdir,
+                                 moba_registry=False)
+            sessions = info["sessions"] + [{
+                "client": "xshell", "client_label": "Xshell 7", "name": "IDC-核心交换机", "host": "192.0.2.99",
+                "port": 22, "username": "admin", "has_password": False, "session_file": str(root / "idc.xsh"),
+            }]
+            res = apply_session_import(inv_path, sessions, region="branch", os_name="linux", role="server")
+            self.assertEqual(res["created"], 3)  # xshell 1 台 + MobaXterm 2 个书签
+            self.assertEqual(res["updated"], 1)  # 已有同 host/port/username 且未绑定会话文件的资产被绑定会话文件
+            self.assertEqual(len(res["skipped"]), 1)
+            self.assertIn("IDC", res["skipped"][0])
+            inv = load_inventory(inv_path)
+            by_id = {d.id: d for d in inv.devices}
+            self.assertEqual(set(by_id), {"existing-cisco", "xsh-h3c-core", "moba-192-0-2-5", "moba-192-0-2-3"})
+            self.assertEqual(by_id["existing-cisco"].name, "已有思科交换机")
+            self.assertEqual(by_id["existing-cisco"].region, "HQ")
+            self.assertTrue(by_id["existing-cisco"].session_file.endswith("cisco-sw.ini"))
+            xdev = by_id["xsh-h3c-core"]
+            self.assertEqual((xdev.host, xdev.port, xdev.username, xdev.region, xdev.os, xdev.role),
+                             ("192.0.2.3", 22, "netadmin", "BRANCH", "linux", "server"))
+            self.assertIn("xshell", xdev.tags)
+            self.assertIn("session-import", xdev.tags)
+            self.assertEqual(len(by_id["moba-192-0-2-5"].session_file.split("::")), 2)
+            self.assertEqual(by_id["moba-192-0-2-5"].name, "分支服务器")
+            # 重复导入不产生重复资产
+            res2 = apply_session_import(inv_path, info["sessions"], region="BRANCH", os_name="linux", role="server")
+            self.assertEqual(res2["created"], 0)
+            self.assertEqual(res2["updated"], 4)
+            self.assertEqual(len(load_inventory(inv_path).devices), 4)
+            # 校验所有记录的密码字段为空（会话密码仍按需从会话文件读取）
+            self.assertTrue(all(not d.password_enc for d in load_inventory(inv_path).devices))
 
 
 class CredentialStoreTests(unittest.TestCase):
@@ -1222,10 +1574,10 @@ class BrandingAndVersionTests(unittest.TestCase):
         import netinspect
         from netinspect import gui, gui_forms, gui_tabs, report, rules
 
-        self.assertEqual(netinspect.__version__, "0.3.4")
+        self.assertEqual(netinspect.__version__, "0.3.5")
         self.assertEqual(netinspect.TAGLINE, "网络设备/服务器 · 只读巡检 —— by: K1nga7")
         pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.4"', pyproject)
+        self.assertIn('version = "0.3.5"', pyproject)
         # 图形界面与规则模块不再出现 VPN 专门提示 / “自动读取 SecureCRT” 文案
         for mod in (gui, gui_forms, gui_tabs, rules, report):
             src = Path(mod.__file__).read_text(encoding="utf-8")

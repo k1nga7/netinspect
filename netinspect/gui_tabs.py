@@ -42,11 +42,12 @@ class AssetTab(ttk.Frame):
         for text, cmd in (
             ("＋ 新增资产", self.add_device),
             ("编辑选中", self.edit_device),
-            ("删除选中", self.delete_selected),
-            ("启用 / 停用", self.toggle_enabled),
+            ("一键读取会话…", self.import_from_sessions),
+            ("导入资产…", self.import_from_file),
+            ("批量删除", self.delete_selected),
             ("恢复删除", self.restore_selected),
             ("管理区域…", self.manage_regions),
-            ("导入资产…", self.import_from_file),
+            ("启用 / 停用", self.toggle_enabled),
             ("刷新", self.refresh),
         ):
             tk.Button(toolbar, text=text, command=cmd, relief="flat", bg="#ffffff", fg="#1f2937",
@@ -58,13 +59,13 @@ class AssetTab(ttk.Frame):
         self.show_deleted = tk.BooleanVar(value=False)
         tk.Checkbutton(opts, text="显示已删除资产", variable=self.show_deleted, command=self.refresh,
                        bg="#f4f6fa", activebackground="#f4f6fa").pack(side="left")
-        tk.Label(opts, text="双击可编辑；密码以加密方式保存在本机（仅显示掩码），不会明文显示或写入报告。", bg="#f4f6fa",
-                 fg="#6b7280", font=("Microsoft YaHei UI", 8)).pack(side="left", padx=(12, 0))
+        tk.Label(opts, text="双击可编辑；按住 Ctrl / Shift 可多选后批量删除；密码以加密方式保存在本机（仅显示掩码），不会明文显示或写入报告。",
+                 bg="#f4f6fa", fg="#6b7280", font=("Microsoft YaHei UI", 8)).pack(side="left", padx=(12, 0))
 
         body = tk.Frame(self, bg="#ffffff")
         body.pack(fill="both", expand=True)
         cols = ("id", "name", "region", "os", "host", "user", "model", "enabled", "source")
-        self.tree = ttk.Treeview(body, columns=cols, show="headings", selectmode="browse")
+        self.tree = ttk.Treeview(body, columns=cols, show="headings", selectmode="extended")
         widths = {"id": 150, "name": 165, "region": 50, "os": 95, "host": 120,
                   "user": 90, "model": 150, "enabled": 55, "source": 70}
         labels = {"id": "ID", "name": "名称", "region": "区域", "os": "类型", "host": "地址",
@@ -322,22 +323,45 @@ class AssetTab(ttk.Frame):
         win.after(50, new_entry.focus_set)
 
     def delete_selected(self) -> None:
-        picked = self._selected()
+        """批量删除选中资产（Treeview 支持 Ctrl / Shift 多选；单条也可用）。"""
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showinfo("提示", "请先在列表中选择要删除的资产（按住 Ctrl / Shift 可多选）。")
+            return
+        picked: list[tuple[str, str, str]] = []
+        for iid in sel:
+            vals = self.tree.item(iid, "values")
+            if not vals:
+                continue
+            did, source = str(vals[0]), str(vals[-1])
+            if source == "已删除":
+                continue
+            dev = self.devices.get(did)
+            picked.append((did, source, dev.name if dev else did))
         if not picked:
+            messagebox.showinfo("提示", "选中的资产已在删除列表中。")
             return
-        did, source = picked
-        if source == "已删除":
-            messagebox.showinfo("提示", "该资产已在删除列表中。")
-            return
-        dev = self.devices.get(did)
-        name = dev.name if dev else did
-        if not messagebox.askyesno("删除资产", f"确定删除资产“{name}”吗？\n\n"
-                                              f"基础清单中的资产会写入本地覆盖的删除列表，不会修改基础文件。"):
+        if len(picked) == 1:
+            did, _source, name = picked[0]
+            title = "删除资产"
+            question = f"确定删除资产“{name}”吗？\n\n基础清单中的资产会写入本地覆盖的删除列表，不会修改基础文件。"
+        else:
+            title = "批量删除资产"
+            names = "\n".join(f"· {name}（{did}）" for did, _source, name in picked[:12])
+            more = f"\n… 以及另外 {len(picked) - 12} 台" if len(picked) > 12 else ""
+            question = (f"确定删除选中的 {len(picked)} 台资产吗？\n\n{names}{more}\n\n"
+                        "基础清单中的资产会写入本地覆盖的删除列表（可在“显示已删除资产”中恢复），不会修改基础文件；"
+                        "本地新增的资产会从覆盖层移除。")
+        if not messagebox.askyesno(title, question):
             return
         overlay = load_overlay(local_path(self.app.inventory_path))
-        delete_device(overlay, did, is_base=did in self.base_ids)
+        for did, _source, _name in picked:
+            delete_device(overlay, did, is_base=did in self.base_ids)
         self._save(overlay)
-        self.app.log_line(f"已删除资产：{did} {name}")
+        if len(picked) == 1:
+            self.app.log_line(f"已删除资产：{picked[0][0]} {picked[0][2]}")
+        else:
+            self.app.log_line("已批量删除资产：" + ", ".join(f"{did} {name}" for did, _s, name in picked))
 
     def toggle_enabled(self) -> None:
         picked = self._selected()
@@ -400,6 +424,18 @@ class AssetTab(ttk.Frame):
         if errors:
             msg += f"\n\n跳过 {len(errors)} 条：\n" + "\n".join(errors[:12])
         messagebox.showinfo("导入资产", msg)
+
+    def import_from_sessions(self) -> None:
+        """一键读取本机会话文件（Xshell 7 / MobaXterm / SecureCRT）并按勾选导入资产。"""
+        from .gui_sessions import SessionImportDialog
+
+        def on_imported(result: dict[str, Any]) -> None:
+            self.refresh()
+            self.app.on_inventory_changed()
+            self.app.log_line(f"一键读取会话：新增 {result['created']} 台资产，更新/绑定 {result['updated']} 台"
+                              + (f"，跳过 {len(result['skipped'])} 条" if result.get("skipped") else ""))
+
+        SessionImportDialog(self, self.app.inventory_path, on_imported=on_imported)
 
 
 class SuppressionTab(ttk.Frame):

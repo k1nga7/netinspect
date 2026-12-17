@@ -3,8 +3,8 @@
 
 用法（在项目目录下，先执行 build_exe.py 生成 onedir 便携目录）：
     python build_msi.py
-    python build_msi.py --dir dist/netinspect-0.3.4-windows-x64
-    python build_msi.py --dir dist/netinspect-0.3.4-windows-x86
+    python build_msi.py --dir dist/netinspect-0.3.5-windows-x64
+    python build_msi.py --dir dist/netinspect-0.3.5-windows-x86
 
 说明：
 - 使用 Python 3.12 标准库 msilib 直接生成 MSI（Python 3.13 起移除 msilib，

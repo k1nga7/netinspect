@@ -12,7 +12,7 @@ from typing import Any
 
 from . import __version__
 from .cleanup import cleanup_old
-from .config import ConfigError, Inventory, load_dotenv, load_inventory, load_thresholds
+from .config import ConfigError, Inventory, load_dotenv, load_inventory, load_thresholds, resolve_zabbix_token
 from .history import HistoryStore
 from .models import SEVERITY_LABEL
 from .runner import run_inspection
@@ -147,7 +147,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     zcfg = inv.zabbix or {}
     if zcfg.get("enabled", False):
         token_env = str(zcfg.get("token_env", "ZABBIX_TOKEN"))
-        if os.environ.get(token_env):
+        if not zcfg.get("enabled", False):
+            zmsg = "未启用"
+        elif resolve_zabbix_token(zcfg):
             zmsg = "已配置（只读 API）"
         elif zcfg.get("ssh_db_fallback"):
             zdev = next((d for d in inv.devices if d.id == zcfg.get("ssh_device_id")), None)

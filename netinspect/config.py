@@ -141,6 +141,7 @@ class Inventory:
     zabbix: dict[str, Any]
     suppressions: list[dict[str, Any]] = field(default_factory=list)
     regions: list[str] = field(default_factory=list)
+    monitoring: dict[str, Any] = field(default_factory=dict)
 
     def report_dir(self) -> Path:
         return _resolve(self.base_dir, self.settings.get("report_dir", "../reports"))
@@ -152,6 +153,24 @@ class Inventory:
 def _resolve(base: Path, value: str) -> Path:
     p = Path(value).expanduser()
     return p if p.is_absolute() else (base / p).resolve()
+
+
+def resolve_zabbix_token(zcfg: dict[str, Any] | None) -> str:
+    """解析 Zabbix API Token：环境变量/.env 优先，其次本地加密存储（token_enc）。"""
+    zcfg = zcfg or {}
+    token_env = str(zcfg.get("token_env") or "ZABBIX_TOKEN").strip() or "ZABBIX_TOKEN"
+    token = os.environ.get(token_env, "").strip()
+    if token:
+        return token
+    enc = str(zcfg.get("token_enc") or "").strip()
+    if enc:
+        try:
+            from .credstore import decrypt_secret
+
+            return str(decrypt_secret(enc) or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+    return ""
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -195,7 +214,16 @@ def load_inventory(path: str | Path) -> Inventory:
             raise ConfigError(f"设备 {d.id} 看起来属于 IDC 生产设备，按约定禁止纳入巡检: {d.name}")
 
     settings = raw.get("settings") or {}
-    zabbix = raw.get("zabbix") or {}
+    base_zabbix = raw.get("zabbix") or {}
+    if not isinstance(base_zabbix, dict):
+        base_zabbix = {}
+    local_zabbix = overlay.get("zabbix") if isinstance(overlay.get("zabbix"), dict) else {}
+    zabbix = _deep_merge(base_zabbix, local_zabbix)
+    base_monitoring = raw.get("monitoring") or {}
+    if not isinstance(base_monitoring, dict):
+        base_monitoring = {}
+    local_monitoring = overlay.get("monitoring") if isinstance(overlay.get("monitoring"), dict) else {}
+    monitoring = _deep_merge(base_monitoring, local_monitoring)
     base_suppressions: list[dict[str, Any]] = []
     for i, s in enumerate(raw.get("suppressions") or []):
         if not isinstance(s, dict):
@@ -212,7 +240,7 @@ def load_inventory(path: str | Path) -> Inventory:
     declared_regions = [str(x).strip() for x in (raw.get("regions") or []) if str(x).strip()]
     regions = merge_regions(declared_regions, devices, overlay)
     return Inventory(path=p, base_dir=p.parent, devices=devices, settings=settings, zabbix=zabbix,
-                     suppressions=suppressions, regions=regions)
+                     suppressions=suppressions, regions=regions, monitoring=monitoring)
 
 
 def load_thresholds(path: str | Path | None) -> dict[str, Any]:

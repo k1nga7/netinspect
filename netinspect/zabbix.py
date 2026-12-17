@@ -19,6 +19,7 @@ import requests
 
 from .config import Device
 from .models import Finding
+from .monitoring import discover_zabbix_api, zabbix_api_candidates
 
 SEVERITY_LABEL = {"0": "未分类", "1": "信息", "2": "警告", "3": "一般严重", "4": "严重", "5": "灾难"}
 SEVERITY_MAP = {"5": "critical", "4": "critical", "3": "warning", "2": "warning", "1": "info", "0": "info"}
@@ -262,10 +263,14 @@ def _build_zabbix_result(
 
 
 def collect_zabbix(zcfg: dict[str, Any], token: str, devices: list[Device]) -> dict[str, Any]:
-    """通过 Zabbix 只读 API 采集。"""
-    url = str(zcfg.get("url", "")).strip()
-    if not url:
+    """通过 Zabbix 只读 API 采集（支持填写管理页面地址并自动识别 api_jsonrpc.php）。"""
+    raw_url = str(zcfg.get("url", "")).strip()
+    if not raw_url:
         raise ZabbixError("未配置 zabbix.url")
+    url = discover_zabbix_api(raw_url, zcfg)
+    if not url:
+        tried = "、".join(zabbix_api_candidates(raw_url))
+        raise ZabbixError(f"无法识别 Zabbix API 地址（已自动尝试：{tried}）。请确认地址可访问，或填写完整的 .../api_jsonrpc.php 地址")
     timeout = int(zcfg.get("timeout", 20))
     client = ZabbixClient(url, token, timeout)
     networks = [ipaddress.ip_network(str(n), strict=False) for n in zcfg.get("include_networks", [])]

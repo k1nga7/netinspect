@@ -111,6 +111,8 @@ def empty_overlay() -> dict[str, Any]:
         "deleted_devices": [],
         "suppressions": [],
         "suppression_removals": [],
+        "zabbix": {},
+        "monitoring": {},
     }
 
 
@@ -129,6 +131,10 @@ def load_overlay(path: str | Path) -> dict[str, Any]:
         value = raw.get(key)
         if isinstance(value, list):
             data[key] = value
+    if isinstance(raw.get("zabbix"), dict):
+        data["zabbix"] = raw["zabbix"]
+    if isinstance(raw.get("monitoring"), dict):
+        data["monitoring"] = raw["monitoring"]
     return data
 
 
@@ -152,9 +158,13 @@ def save_overlay(path: str | Path, data: dict[str, Any]) -> Path:
         "suppressions": data.get("suppressions", []),
         "suppression_removals": data.get("suppression_removals", []),
     }
+    if isinstance(data.get("zabbix"), dict) and data.get("zabbix"):
+        payload["zabbix"] = data["zabbix"]
+    if isinstance(data.get("monitoring"), dict) and data.get("monitoring"):
+        payload["monitoring"] = data["monitoring"]
     text = ("# 由网络巡检工具图形界面自动生成，可手工编辑。\n"
             "# regions 为自定义区域；devices 按 id 覆盖基础清单或新增；deleted_devices 为软删除的基础资产。\n"
-            "# password_enc 为加密后的登录密码密文，请勿手工改成明文。\n"
+            "# password_enc 为加密后的登录密码密文，请勿手工改成明文；zabbix / monitoring 中的 token_enc、password_enc 为加密密文。\n"
             + yaml.safe_dump(payload, allow_unicode=True, sort_keys=False))
     _backup(p)
     fd, tmp = tempfile.mkstemp(prefix=".inventory.", suffix=".tmp", dir=str(p.parent))

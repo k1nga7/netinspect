@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from .config import ConfigError, Device, Inventory, load_thresholds
+from .config import ConfigError, Device, Inventory, load_thresholds, resolve_zabbix_token
 from .connectors import AuthFailed, ConnectFailed, LinuxConnection, NetworkConnection
 from .collectors.linux import collect_linux
 from .collectors.network import collect_network
@@ -334,7 +334,7 @@ def run_inspection(
         zabbix_summary = {"status": "skipped", "message": "已关闭 Zabbix 数据汇总", "findings": [], "hosts": []}
     else:
         token_env = str(zcfg.get("token_env", "ZABBIX_TOKEN"))
-        token = os.environ.get(token_env, "").strip()
+        token = resolve_zabbix_token(zcfg)
         zres: dict[str, Any] | None = None
         zabbix_error: str | None = None
         if token:
@@ -369,7 +369,7 @@ def run_inspection(
         else:
             zabbix_summary = {
                 "status": "skipped",
-                "message": f"未配置环境变量 {token_env}，且未启用 ssh_db_fallback，已跳过 Zabbix 数据汇总",
+                "message": f"未配置环境变量 {token_env} / 本地加密 Token，且未启用 ssh_db_fallback，已跳过 Zabbix 数据汇总",
                 "findings": [], "hosts": [],
             }
             echo(f"  ! {zabbix_summary['message']}")
@@ -396,6 +396,24 @@ def run_inspection(
             zabbix_summary = {"status": "error", "message": zabbix_error, "findings": [], "hosts": []}
             echo(f"  ! Zabbix 汇总失败：{zabbix_error}")
     result.zabbix = zabbix_summary
+
+    # 其他常用监控工具只读汇总（Prometheus / Grafana / Nagios / Nightingale / WGCLOUD）
+    if not use_zabbix:
+        monitoring_summary: dict[str, Any] = {"status": "skipped", "message": "已关闭监控汇总", "tools": []}
+    else:
+        try:
+            from .monitoring import collect_monitoring
+
+            monitoring_summary = collect_monitoring(inventory.monitoring or {})
+            for mt in monitoring_summary.get("tools", []):
+                if mt.get("status") == "ok":
+                    tc = mt.get("target_count")
+                    echo(f"  - 监控汇总 {mt.get('label')}：对象 {tc if tc is not None else '—'} 个，当前问题 {mt.get('problem_count', 0)} 条")
+                else:
+                    echo(f"  ! 监控汇总 {mt.get('label')} 失败：{mt.get('message')}")
+        except Exception as exc:  # noqa: BLE001
+            monitoring_summary = {"status": "error", "message": f"{type(exc).__name__}: {exc}", "tools": []}
+    result.monitoring = monitoring_summary
     result.suppressed = suppressed_entries
 
     if inventory.suppressions:
