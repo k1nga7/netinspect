@@ -47,12 +47,14 @@ PRUNE_DIRS = (
     ("_internal", "_tcl_data", "msgs"),
     ("_internal", "_tk_data", "msgs"),
 )
+# 仅保留常用 Tcl 编码（其余 70+ 个编码映射文件在中文 Windows 桌面 GUI 中不使用）
+PRUNE_TCL_ENCODING_KEEP = {"ascii.enc", "cp936.enc", "cp1252.enc", "iso8859-1.enc", "symbol.enc"}
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from netinspect import __version__ as APP_VERSION
 except Exception:  # noqa: BLE001
-    APP_VERSION = "0.3.5"
+    APP_VERSION = "0.3.6"
 
 
 def _arch_tag() -> str:
@@ -109,6 +111,24 @@ def _prune_bundle(app_dir: Path) -> int:
         if target.is_dir():
             removed += sum(1 for p in target.rglob("*") if p.is_file())
             shutil.rmtree(target, ignore_errors=True)
+    enc_dir = app_dir / "_internal" / "_tcl_data" / "encoding"
+    if enc_dir.is_dir():
+        for p in enc_dir.glob("*.enc"):
+            if p.name not in PRUNE_TCL_ENCODING_KEEP:
+                try:
+                    p.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+    # Windows 10/11 系统目录自带 Universal CRT / API Set 转发 DLL；移除包内重复的 api-ms-win-*.dll，
+    # 减少首次启动时安全软件逐文件扫描的耗时（已实测 Win10/11 正常运行）。
+    internal = app_dir / "_internal"
+    for p in internal.glob("api-ms-win-*.dll"):
+        try:
+            p.unlink()
+            removed += 1
+        except OSError:
+            pass
     return removed
 
 
@@ -209,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     removed = _prune_bundle(target_dir)
-    print(f"[3/4] 已裁剪 Tcl/Tk 无用数据文件 {removed} 个，目录文件数："
+    print(f"[3/4] 已裁剪 Tcl/Tk 无用数据与重复系统 DLL {removed} 个，目录文件数："
           f"{sum(1 for p in target_dir.rglob('*') if p.is_file())}")
 
     if not args.skip_zip:

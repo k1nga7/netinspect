@@ -1,6 +1,8 @@
 """一键读取会话文件对话框：勾选 Xshell 7 / MobaXterm / SecureCRT 并导入为巡检资产。"""
 from __future__ import annotations
 
+import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, ttk
@@ -21,6 +23,8 @@ class SessionImportDialog(tk.Toplevel):
         super().__init__(master)
         self.inventory_path = Path(inventory_path)
         self.on_imported = on_imported
+        self._busy = False
+        self._import_q: "queue.Queue[tuple]" = queue.Queue()
         self.title("一键读取会话文件（Xshell 7 / MobaXterm / SecureCRT）")
         self.configure(bg="#ffffff")
         self.resizable(True, True)
@@ -128,13 +132,60 @@ class SessionImportDialog(tk.Toplevel):
             side="bottom", fill="x", padx=16, pady=(2, 0))
         tk.Button(btns, text="关闭", command=self.destroy, relief="flat", bg="#e5e7eb",
                   activebackground="#d1d5db", padx=14, pady=5, font=("Microsoft YaHei UI", 9)).pack(side="right")
-        tk.Button(btns, text="导入选中会话", command=self._import, relief="flat", bg="#1d4ed8", fg="#ffffff",
-                  activebackground="#1e40af", activeforeground="#ffffff", padx=16, pady=5,
-                  font=("Microsoft YaHei UI", 9, "bold")).pack(side="right", padx=(0, 8))
+        self.import_button = tk.Button(btns, text="导入选中会话", command=self._import, relief="flat",
+                                       bg="#1d4ed8", fg="#ffffff", activebackground="#1e40af",
+                                       activeforeground="#ffffff", padx=16, pady=5,
+                                       font=("Microsoft YaHei UI", 9, "bold"))
+        self.import_button.pack(side="right", padx=(0, 8))
 
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self._center(980, 680)
         self.after(120, self._scan)
+        self.after(60, self._poll_import_queue)
+
+    def _poll_import_queue(self) -> None:
+        """主线程轮询后台导入结果（导入写盘放到后台线程，避免窗口白屏卡顿）。"""
+        try:
+            while True:
+                kind, payload = self._import_q.get_nowait()
+                self._on_import_done(kind, payload)
+        except queue.Empty:
+            pass
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if self.winfo_exists():
+                self.after(60, self._poll_import_queue)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _on_import_done(self, kind: str, payload: Any) -> None:  # noqa: ANN401
+        self._busy = False
+        try:
+            if not self.winfo_exists():
+                return
+            self.import_button.configure(state="normal", text="导入选中会话")
+        except Exception:  # noqa: BLE001
+            return
+        if kind != "ok":
+            self.status_var.set("导入会话失败，请查看提示。")
+            messagebox.showerror("导入会话", f"写入资产失败：{payload}", parent=self)
+            return
+        result = payload
+        msg = f"已导入会话：新增 {result['created']} 台资产，更新/绑定已有资产 {result['updated']} 台。"
+        if result.get("skipped"):
+            msg += f"\n\n跳过 {len(result['skipped'])} 条：\n" + "\n".join(result["skipped"][:10])
+        if result["created"] or result["updated"]:
+            msg += "\n\n导入的资产已写入本地覆盖清单（config/inventory.local.yaml），可在“资产管理”中继续编辑类型、区域、角色或手动填写密码替换会话文件。"
+        self.status_var.set(f"导入完成：新增 {result['created']} 台，更新/绑定 {result['updated']} 台。")
+        messagebox.showinfo("导入会话", msg, parent=self)
+        if result["created"] or result["updated"]:
+            try:
+                self.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+            if self.on_imported is not None:
+                self.on_imported(result)
 
     def _center(self, w: int, h: int) -> None:
         self.update_idletasks()
@@ -241,6 +292,8 @@ class SessionImportDialog(tk.Toplevel):
             self.status_var.set(f"共读取 {len(self.sessions)} 个 SSH 会话，已勾选 {n} 个；点击“导入选中会话”写入本地覆盖清单。")
 
     def _import(self) -> None:
+        if self._busy:
+            return
         chosen = [s for s, ok in zip(self.sessions, self.checked) if ok]
         if not chosen:
             messagebox.showinfo("导入会话", "请至少勾选一个要导入的会话（或先点击“重新读取”）。", parent=self)
@@ -252,18 +305,19 @@ class SessionImportDialog(tk.Toplevel):
             return
         os_name = normalize_os(self.os_var.get()) or "linux"
         role = self.role_var.get().strip() or ("server" if os_name == "linux" else "switch")
+        self._busy = True
         try:
-            result = apply_session_import(self.inventory_path, chosen, region=region, os_name=os_name, role=role)
-        except Exception as exc:  # noqa: BLE001
-            messagebox.showerror("导入会话", f"写入资产失败：{exc}", parent=self)
-            return
-        msg = f"已导入会话：新增 {result['created']} 台资产，更新/绑定已有资产 {result['updated']} 台。"
-        if result.get("skipped"):
-            msg += f"\n\n跳过 {len(result['skipped'])} 条：\n" + "\n".join(result["skipped"][:10])
-        if result["created"] or result["updated"]:
-            msg += "\n\n导入的资产已写入本地覆盖清单（config/inventory.local.yaml），可在“资产管理”中继续编辑类型、区域、角色或手动填写密码替换会话文件。"
-        messagebox.showinfo("导入会话", msg, parent=self)
-        if result["created"] or result["updated"]:
-            if self.on_imported is not None:
-                self.on_imported(result)
-            self.destroy()
+            self.import_button.configure(state="disabled", text="正在导入…")
+        except Exception:  # noqa: BLE001
+            pass
+        self.status_var.set(f"正在后台导入 {len(chosen)} 个会话，请稍候…（界面仍可正常操作）")
+        inventory_path = self.inventory_path
+
+        def worker() -> None:
+            try:
+                result = apply_session_import(inventory_path, chosen, region=region, os_name=os_name, role=role)
+                self._import_q.put(("ok", result))
+            except Exception as exc:  # noqa: BLE001
+                self._import_q.put(("error", f"{type(exc).__name__}: {exc}"))
+
+        threading.Thread(target=worker, daemon=True).start()

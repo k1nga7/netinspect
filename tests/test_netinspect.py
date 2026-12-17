@@ -612,7 +612,7 @@ class HistoryAndReportTests(unittest.TestCase):
             self.assertIn("网络自动化巡检报告", html)
             self.assertIn("测试Linux", html)
             self.assertIn("网络设备/服务器 · 只读巡检 —— by: K1nga7", html)
-            self.assertIn("v0.3.5", html)
+            self.assertIn("v0.3.6", html)
             self.assertNotIn("OpenVPN", html)
             self.assertTrue(Path(paths["csv"]).is_file())
             self.assertTrue(Path(paths["json"]).is_file())
@@ -1574,10 +1574,10 @@ class BrandingAndVersionTests(unittest.TestCase):
         import netinspect
         from netinspect import gui, gui_forms, gui_tabs, report, rules
 
-        self.assertEqual(netinspect.__version__, "0.3.5")
+        self.assertEqual(netinspect.__version__, "0.3.6")
         self.assertEqual(netinspect.TAGLINE, "网络设备/服务器 · 只读巡检 —— by: K1nga7")
         pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.5"', pyproject)
+        self.assertIn('version = "0.3.6"', pyproject)
         # 图形界面与规则模块不再出现 VPN 专门提示 / “自动读取 SecureCRT” 文案
         for mod in (gui, gui_forms, gui_tabs, rules, report):
             src = Path(mod.__file__).read_text(encoding="utf-8")

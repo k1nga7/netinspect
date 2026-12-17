@@ -53,6 +53,7 @@ class InspectApp:
         self.q: "queue.Queue[tuple]" = queue.Queue()
         self.running = False
         self.started_at = 0.0
+        self.task_label = "正在巡检中"
         self.last_report = _REPORTS / "latest.html"
 
         self.region_vars: dict[str, Any] = {}
@@ -83,10 +84,10 @@ class InspectApp:
 
         self.tab_assets = AssetTab(self.notebook, self)
         self.notebook.add(self.tab_assets, text="  资产管理  ")
-        from .gui_monitoring import MonitoringTab
-
-        self.tab_monitoring = MonitoringTab(self.notebook, self)
-        self.notebook.add(self.tab_monitoring, text="  监控汇总  ")
+        # 监控汇总页控件较多，首次切换到该页时再构建，减少启动耗时
+        self.tab_monitoring = None
+        self._monitoring_placeholder = ttk.Frame(self.notebook)
+        self.notebook.add(self._monitoring_placeholder, text="  监控汇总  ")
         self.tab_ignore = SuppressionTab(self.notebook, self)
         self.notebook.add(self.tab_ignore, text="  忽略项  ")
 
@@ -295,15 +296,24 @@ class InspectApp:
             self._rebuild_region_checks()
             self._refresh_scope()
         elif current == 2:
+            self._ensure_monitoring_tab()
             self.tab_monitoring.refresh()
         elif current == 3:
             self.tab_ignore.refresh()
+
+    def _ensure_monitoring_tab(self) -> None:
+        if self.tab_monitoring is not None:
+            return
+        from .gui_monitoring import MonitoringTab
+
+        self.tab_monitoring = MonitoringTab(self._monitoring_placeholder, self)
+        self.tab_monitoring.pack(fill="both", expand=True)
 
     def on_inventory_changed(self) -> None:
         self._rebuild_region_checks()
         self._refresh_scope()
         self._append("资产 / 忽略项 / 区域已更新，下次巡检立即生效。")
-        if hasattr(self, "tab_monitoring"):
+        if self.tab_monitoring is not None:
             try:
                 self.tab_monitoring.refresh()
             except Exception:  # noqa: BLE001
@@ -342,6 +352,7 @@ class InspectApp:
             return
         self.running = True
         self.started_at = time.time()
+        self.task_label = "正在巡检中"
         self._refresh_buttons()
         self.status_var.set("正在巡检中，请稍候……")
         self.status_label.configure(fg="#1d4ed8")
@@ -387,7 +398,8 @@ class InspectApp:
         except queue.Empty:
             pass
         if self.running:
-            self.status_var.set(f"正在巡检中…… 已用时 {time.time() - self.started_at:.0f} 秒")
+            elapsed = max(0.0, time.time() - self.started_at)
+            self.status_var.set(f"{self.task_label}…… 已用时 {elapsed:.0f} 秒")
         self.root.after(120, self._poll_queue)
 
     def _on_done(self, result, paths: dict) -> None:  # noqa: ANN001
@@ -464,6 +476,8 @@ class InspectApp:
             messagebox.showinfo("提示", "请先勾选至少一个巡检区域。")
             return
         self.running = True
+        self.started_at = time.time()
+        self.task_label = "正在检查连通性"
         self._refresh_buttons()
         self.status_var.set("正在检查连通性与凭据……")
         self.progress.start(12)
@@ -471,6 +485,8 @@ class InspectApp:
 
     def _check_worker(self, regions: list[str] | None) -> None:
         try:
+            from concurrent.futures import ThreadPoolExecutor
+
             from .config import load_inventory
             from .secrets import check_device_credentials
 
@@ -479,8 +495,8 @@ class InspectApp:
             devices = [d for d in inv.devices if d.enabled and (not wanted or d.region.upper() in wanted)]
             label = "、".join(regions) if regions else "全部启用主机"
             self.q.put(("log", f"开始连通性检查：{label}，共计 {len(devices)} 台主机"))
-            bad = 0
-            for d in devices:
+
+            def probe(d) -> tuple[bool, str, str]:  # noqa: ANN001
                 ok = False
                 err = ""
                 try:
@@ -488,11 +504,20 @@ class InspectApp:
                         ok = True
                 except OSError as exc:
                     err = str(exc)
-                cred = check_device_credentials(d)
-                if not ok or cred.startswith("缺失"):
-                    bad += 1
-                state = "TCP 可达" if ok else f"不可达（{err[:60]}）"
-                self.q.put(("log", f"  - {d.name} {d.host}:{d.port} {state}，凭据：{cred}"))
+                try:
+                    cred = check_device_credentials(d)
+                except Exception as exc:  # noqa: BLE001
+                    cred = f"缺失(检查异常：{exc})"
+                return ok, err, cred
+
+            bad = 0
+            # 并发探测（TCP 超时 3 秒；避免多台不可达主机串行等待过久）
+            with ThreadPoolExecutor(max_workers=min(8, max(1, len(devices)))) as pool:
+                for d, (ok, err, cred) in zip(devices, pool.map(probe, devices)):
+                    if not ok or cred.startswith("缺失"):
+                        bad += 1
+                    state = "TCP 可达" if ok else f"不可达（{err[:60]}）"
+                    self.q.put(("log", f"  - {d.name} {d.host}:{d.port} {state}，凭据：{cred}"))
             self.q.put(("log", "连通性检查完成。" + (f" 存在 {bad} 台异常。" if bad else " 全部正常。")))
             self.q.put(("check_done", bad))
         except Exception as exc:  # noqa: BLE001
