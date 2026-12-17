@@ -1,0 +1,27 @@
+# 巡检判定阈值（可按需调整）
+
+linux:
+  cpu_warning: 80
+  cpu_critical: 90
+  load_per_core_warning: 1.5
+  load_per_core_critical: 3.0
+  memory_warning: 80
+  memory_critical: 90
+  swap_warning: 50
+  swap_critical: 80
+  disk_warning: 80
+  disk_critical: 90
+  inode_warning: 80
+  inode_critical: 90
+  failed_ssh_logins_warning: 20
+  failed_ssh_logins_critical: 100
+  cert_warning_days: 30
+  cert_critical_days: 7
+
+huawei:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  # 设备 uptime 小于该分钟数时提示“近期重启”
+  reboot_recent_minutes: 10

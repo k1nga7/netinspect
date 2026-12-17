@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络自动化巡检报告 · {{ r.run_id }}</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb;
+    --primary: #1d4ed8; --critical: #dc2626; --critical-bg: #fef2f2;
+    --warning: #d97706; --warning-bg: #fffbeb; --info: #2563eb; --info-bg: #eff6ff;
+    --ok: #059669; --ok-bg: #ecfdf5; --shadow: 0 1px 3px rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.04);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 24px 28px 56px; }
+  header.top { background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 100%); color: #fff; border-radius: 14px; padding: 24px 28px; box-shadow: var(--shadow); margin-bottom: 20px; }
+  header.top h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: .5px; }
+  header.top .tagline { color: #e0e7ff; font-size: 13px; margin-bottom: 8px; }
+  header.top .meta { color: #cbd5e1; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  header.top .meta b { color: #fff; font-weight: 600; }
+  .health { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-radius: 12px; margin-bottom: 18px; font-size: 16px; font-weight: 600; border: 1px solid transparent; }
+  .health.ok { background: var(--ok-bg); color: var(--ok); border-color: #a7f3d0; }
+  .health.warning { background: var(--warning-bg); color: var(--warning); border-color: #fde68a; }
+  .health.critical { background: var(--critical-bg); color: var(--critical); border-color: #fecaca; }
+  .health small { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .stat .label { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .stat .value { font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .stat .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stat.critical .value { color: var(--critical); } .stat.warning .value { color: var(--warning); }
+  .stat.info .value { color: var(--info); } .stat.ok .value { color: var(--ok); }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); margin-bottom: 20px; }
+  section.card > h2 { margin: 0 0 14px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  section.card > h2 .count { font-size: 12px; font-weight: 500; color: var(--muted); background: #f3f4f6; padding: 2px 8px; border-radius: 999px; }
+  h3 { font-size: 15px; margin: 18px 0 8px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .table-scroll { max-height: 420px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #f8fafc; color: #475569; font-weight: 600; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafcff; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+  .badge.critical { color: var(--critical); background: var(--critical-bg); border-color: #fecaca; }
+  .badge.warning { color: var(--warning); background: var(--warning-bg); border-color: #fde68a; }
+  .badge.info { color: var(--info); background: var(--info-bg); border-color: #bfdbfe; }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: #a7f3d0; }
+  .badge.gray { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
+  .badge.unreachable, .badge.auth_failed, .badge.error { color: var(--critical); background: var(--critical-bg); border-color: #fecaca; }
+  .badge.skipped { color: var(--muted); background: #f3f4f6; border-color: #e5e7eb; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .mono { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .filters button { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 999px; padding: 4px 14px; cursor: pointer; font-size: 13px; font-family: inherit; }
+  .filters button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .empty-ok { padding: 18px; text-align: center; color: var(--ok); background: var(--ok-bg); border: 1px solid #a7f3d0; border-radius: 10px; font-weight: 600; }
+  .notice { padding: 12px 16px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--border); color: #475569; }
+  .notice.error { background: var(--critical-bg); border-color: #fecaca; color: var(--critical); }
+  .notice.warn { background: var(--warning-bg); border-color: #fde68a; color: #92400e; }
+  details.target { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; background: #fff; overflow: hidden; }
+  details.target > summary { list-style: none; cursor: pointer; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: #fbfdff; }
+  details.target > summary::-webkit-details-marker { display: none; }
+  details.target[open] > summary { border-bottom: 1px solid var(--border); }
+  details.target > summary .caret { display: inline-block; transition: transform .15s; color: var(--muted); }
+  details.target[open] > summary .caret { transform: rotate(90deg); }
+  details.target > summary .tname { font-weight: 700; font-size: 15px; }
+  details.target > summary .tags { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .target-body { padding: 16px 18px 18px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+  .mcard { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: #fcfdff; }
+  .mcard h4 { margin: 0 0 8px; font-size: 13px; color: var(--primary); letter-spacing: .3px; }
+  .kv { display: grid; grid-template-columns: minmax(110px, 44%) 1fr; gap: 3px 10px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { word-break: break-word; }
+  .alert-error { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--critical-bg); border: 1px solid #fecaca; color: #991b1b; font-size: 13px; }
+  pre.diff { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 12px; line-height: 1.55; font-family: Consolas, "Cascadia Mono", monospace; max-height: 420px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
+  @media print { body { background: #fff; } .filters { display: none; } details.target { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>网络自动化巡检报告</h1>
+  <div class="tagline">{{ tagline }}</div>
+  <div class="meta">
+    <span>巡检编号：<b>{{ r.run_id }}</b></span>
+    <span>开始时间：<b>{{ r.started_at }}</b></span>
+    <span>结束时间：<b>{{ r.finished_at }}</b></span>
+    <span>总耗时：<b>{{ "%.1f"|format(r.duration_sec or 0) }} 秒</b></span>
+    <span>巡检范围：<b>{{ r.settings.regions|join(" / ") if r.settings.regions else "全部区域" }}</b></span>
+    <span>工具版本：<b>v{{ version }}</b></span>
+  </div>
+</header>
+
+{% set sc = r.summary.severity_counts %}
+<div class="health {{ r.health }}">
+  <span>{% if r.health == 'ok' %}✔{% elif r.health == 'warning' %}⚠{% else %}✖{% endif %}</span>
+  <span>整体状态：{{ r.summary.health_label }}
+    <small>　严重 {{ sc.critical }} 项 · 警告 {{ sc.warning }} 项 · 提示 {{ sc.info }} 项</small>
+  </span>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">巡检对象</div><div class="value">{{ r.summary.total_targets }}</div><div class="sub">已启用/已选中的目标</div></div>
+  <div class="stat ok"><div class="label">采集成功</div><div class="value">{{ r.summary.status_counts.get('ok', 0) }}</div><div class="sub">SSH 采集完成</div></div>
+  <div class="stat"><div class="label">连接/采集异常</div><div class="value">{{ r.summary.total_targets - r.summary.status_counts.get('ok', 0) }}</div><div class="sub">不可达 / 认证失败 / 异常</div></div>
+  <div class="stat critical"><div class="label">严重</div><div class="value">{{ sc.critical }}</div><div class="sub">需立即处理</div></div>
+  <div class="stat warning"><div class="label">警告</div><div class="value">{{ sc.warning }}</div><div class="sub">建议尽快核实</div></div>
+  <div class="stat info"><div class="label">提示</div><div class="value">{{ sc.info }}</div><div class="sub">关注/优化建议</div></div>
+  <div class="stat"><div class="label">Zabbix 数据</div><div class="value" style="font-size:18px;padding-top:6px">{% if z.status == 'ok' %}已汇总 {{ z.host_count }} 台{% elif z.status == 'error' %}汇总失败{% else %}已跳过{% endif %}</div><div class="sub">只读 API / 仅内网白名单</div></div>
+</div>
+
+<section class="card" id="findings">
+  <h2>异常汇总 <span class="count">{{ findings|length }} 项{% if r.suppressed %} · 另有 {{ r.suppressed|length }} 项已忽略{% endif %}</span></h2>
+  {% if findings %}
+  <div class="filters">
+    <button class="active" data-filter="all">全部 ({{ findings|length }})</button>
+    <button data-filter="critical">严重 ({{ sc.critical }})</button>
+    <button data-filter="warning">警告 ({{ sc.warning }})</button>
+    <button data-filter="info">提示 ({{ sc.info }})</button>
+  </div>
+  <div class="table-wrap">
+    <table id="findings-table">
+      <thead><tr><th>级别</th><th>区域</th><th>对象</th><th>来源</th><th>检查项 / 标题</th><th>详情</th><th>当前值</th><th>期望值</th><th>建议</th></tr></thead>
+      <tbody>
+      {% for f in findings %}
+        <tr data-severity="{{ f.severity }}">
+          <td><span class="badge {{ f.severity }}">{{ f.severity_label }}</span></td>
+          <td>{{ f.region }}</td>
+          <td>{{ f.target_name }}</td>
+          <td>{{ 'Zabbix' if f.source == 'zabbix' else ('SSH' if f.source == 'ssh' else '连接') }}</td>
+          <td><div style="font-weight:600">{{ f.title }}</div><div class="muted small mono">{{ f.rule_id }}</div></td>
+          <td>{{ f.detail }}</td>
+          <td>{{ f.actual if f.actual is not none and f.actual != '' else '—' }}</td>
+          <td>{{ f.expected if f.expected is not none and f.expected != '' else '—' }}</td>
+          <td>{{ f.suggestion }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-ok">✔ 本次巡检未发现异常</div>
+  {% endif %}
+</section>
+
+{% if r.suppressed %}
+<section class="card" id="suppressed">
+  <h2>已忽略项（管理员确认） <span class="count">{{ r.suppressed|length }} 项</span></h2>
+  <div class="muted small" style="margin-bottom:10px">以下发现项已在 <span class="mono">config/inventory.yaml</span> 的 suppressions 中确认忽略，不计入异常统计与健康状态。</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>级别</th><th>对象</th><th>来源</th><th>检查项 / 标题</th><th>详情</th><th>忽略原因</th></tr></thead>
+      <tbody>
+      {% for f in r.suppressed %}
+        <tr>
+          <td><span class="badge gray">{{ severity_labels.get(f.severity, f.severity) }}</span></td>
+          <td>{{ f.target_name }}</td>
+          <td>{{ 'Zabbix' if f.source == 'zabbix' else ('SSH' if f.source == 'ssh' else '连接') }}</td>
+          <td><div style="font-weight:600">{{ f.title }}</div><div class="muted small mono">{{ f.rule_id }}</div></td>
+          <td>{{ f.detail }}</td>
+          <td>{{ f.reason or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="targets">
+  <h2>巡检对象状态 <span class="count">{{ targets|length }} 个</span></h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>对象</th><th>区域</th><th>类型 / 型号</th><th>地址</th><th>巡检状态</th><th>耗时</th><th>严重</th><th>警告</th><th>提示</th></tr></thead>
+      <tbody>
+      {% for t in targets %}
+        {% set tf = views[t.id].findings %}
+        <tr>
+          <td><a href="#target-{{ t.id }}" style="color:var(--primary);text-decoration:none;font-weight:600">{{ t.name }}</a></td>
+          <td>{{ t.region }}</td>
+          <td>{{ 'Linux 服务器' if t.os == 'linux' else ('华为防火墙' if t.role == 'firewall' else '华为交换机') }}<div class="muted small">{{ t.model }}</div></td>
+          <td class="mono">{{ t.host }}:{{ t.port }}</td>
+          <td><span class="badge {{ t.status }}">{{ t.status_label }}</span></td>
+          <td>{{ "%.1f"|format(t.duration_sec) }}s</td>
+          <td>{% set c = tf|selectattr('severity','equalto','critical')|list|length %}{% if c %}<span class="badge critical">{{ c }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+          <td>{% set w = tf|selectattr('severity','equalto','warning')|list|length %}{% if w %}<span class="badge warning">{{ w }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+          <td>{% set i = tf|selectattr('severity','equalto','info')|list|length %}{% if i %}<span class="badge info">{{ i }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="details">
+  <h2>巡检对象详情</h2>
+  {% for t in targets %}
+  {% set v = views[t.id] %}
+  <details class="target" id="target-{{ t.id }}" {% if loop.index <= 2 %}open{% endif %}>
+    <summary>
+      <span class="caret">▶</span>
+      <span class="tname">{{ t.name }}</span>
+      <span class="badge gray">{{ t.region }}</span>
+      <span class="badge gray">{{ t.model or ('Ubuntu 24.04' if t.os == 'linux' else 'Huawei') }}</span>
+      <span class="mono muted">{{ t.username }}@{{ t.host }}:{{ t.port }}</span>
+      <span class="badge {{ t.status }}">{{ t.status_label }}</span>
+      {% for s in ['critical','warning','info'] %}
+        {% set n = v.findings|selectattr('severity','equalto',s)|list|length %}
+        {% if n %}<span class="badge {{ s }}">{{ severity_labels[s] }} {{ n }}</span>{% endif %}
+      {% endfor %}
+      <span class="tags">
+        {% for tag in t.tags %}<span class="badge gray">#{{ tag }}</span>{% endfor %}
+      </span>
+    </summary>
+    <div class="target-body">
+      {% if t.error %}<div class="alert-error"><b>错误/提示：</b>{{ t.error }}</div>{% endif %}
+      {% if t.status != 'ok' %}
+        <div class="notice warn">该目标未完成 SSH 采集，以下仅展示已有数据（如有）。</div>
+      {% endif %}
+
+      {% if v.findings %}
+      <h3>发现项（{{ v.findings|length }}）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>级别</th><th>检查项</th><th>详情</th><th>当前值</th><th>期望值</th><th>建议</th></tr></thead>
+          <tbody>
+          {% for f in v.findings %}
+            <tr>
+              <td><span class="badge {{ f.severity }}">{{ f.severity_label }}</span></td>
+              <td><div style="font-weight:600">{{ f.title }}</div><div class="muted small mono">{{ f.rule_id }}</div></td>
+              <td>{{ f.detail }}</td><td>{{ f.actual if f.actual is not none and f.actual != '' else '—' }}</td>
+              <td>{{ f.expected if f.expected is not none and f.expected != '' else '—' }}</td><td>{{ f.suggestion }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% elif t.status == 'ok' %}
+        <div class="empty-ok" style="margin-top:10px">✔ 该对象未发现异常</div>
+      {% endif %}
+
+      {% if v.cards %}
+      <h3>关键指标</h3>
+      <div class="cards">
+        {% for c in v.cards %}
+        <div class="mcard">
+          <h4>{{ c.title }}</h4>
+          <div class="kv">
+            {% for item in c['items'] %}<div class="k">{{ item[0] }}</div><div class="v">{{ item[1] }}</div>{% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if v.diff %}
+      <h3>配置变更（敏感行已脱敏）</h3>
+      <pre class="diff">{{ v.diff }}</pre>
+      {% endif %}
+
+      {% for tb in v.tables %}
+      <h3>{{ tb.title }} <span class="muted small">（{{ tb.rows|length }} 行）</span></h3>
+      <div class="table-wrap {% if tb.rows|length > 12 %}table-scroll{% endif %}">
+        <table>
+          <thead><tr>{% for col in tb.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for row in tb.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+
+      {% if t.zabbix %}
+      <h3>Zabbix 监控数据（主机：{{ t.zabbix.name }}）</h3>
+      <div class="small muted" style="margin-bottom:8px">可用性：{{ t.zabbix.available_label }} · 接口：{{ t.zabbix.ip }}:{{ t.zabbix.port }} · 当前问题 {{ t.zabbix.problems|length }} 条</div>
+      {% if t.zabbix.problems %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>级别</th><th>问题</th><th>开始时间</th><th>已确认</th></tr></thead>
+          <tbody>{% for p in t.zabbix.problems %}<tr><td><span class="badge {{ 'critical' if p.severity in ['4','5'] else ('warning' if p.severity in ['2','3'] else 'info') }}">{{ p.severity_label }}</span></td><td>{{ p.name }}</td><td>{{ p.since }}</td><td>{{ '是' if p.acknowledged else '否' }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if t.zabbix['items'] %}
+      <div class="table-wrap table-scroll" style="margin-top:8px">
+        <table>
+          <thead><tr><th>监控项</th><th>最新值</th><th>单位</th><th>更新时间</th></tr></thead>
+          <tbody>{% for it in t.zabbix['items'] %}<tr><td>{{ it.name }}</td><td class="mono">{{ it.value }}</td><td>{{ it.units }}</td><td>{{ it.lastclock }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="card" id="zabbix">
+  <h2>Zabbix 监控汇总（SNMP / Agent） <span class="count">只读采集</span></h2>
+  {% if z.status == 'ok' %}
+    <div class="notice" style="margin-bottom:12px">
+      数据来源：<span class="mono">{{ z.url }}</span> · 采集时间：{{ z.retrieved_at }} ·
+      纳管主机 <b>{{ z.host_count }}</b> 台 · 当前未解决问题 <b>{{ z.problem_count }}</b> 条
+      {% if z.source == 'ssh_db' %}
+      · {{ z.filter_note }}
+      {% else %}
+      · 已按网段白名单排除 <b>{{ z.excluded_count }}</b> 台（IDC 生产/非纳管主机：{{ z.excluded_names|join("、") or "无" }}）
+      {% endif %}
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Zabbix 主机</th><th>接口地址</th><th>可用性</th><th>启用</th><th>当前问题</th><th>关键指标</th><th>对应巡检对象</th></tr></thead>
+        <tbody>
+        {% for h in z.hosts %}
+          <tr>
+            <td style="font-weight:600">{{ h.name }}<div class="muted small mono">{{ h.technical_name }}</div></td>
+            <td class="mono">{{ h.ip }}:{{ h.port }}</td>
+            <td><span class="badge {{ 'ok' if h.available == '1' else ('critical' if h.available == '2' else 'gray') }}">{{ h.available_label }}</span></td>
+            <td>{{ '是' if h.enabled else '否' }}</td>
+            <td>{% if h.problems %}<span class="badge {{ 'critical' if h.problems|selectattr('severity','in',['4','5'])|list else ('warning' if h.problems|selectattr('severity','in',['2','3'])|list else 'info') }}">{{ h.problems|length }} 条</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+            <td class="small">{{ h['items']|length }} 项</td>
+            <td>{{ h.target_name if h.mapped else '未纳入 SSH 巡检（仅 Zabbix 监控）' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% for h in z.hosts %}
+    <details class="target" style="margin-top:10px">
+      <summary>
+        <span class="caret">▶</span><span class="tname">{{ h.name }}</span>
+        <span class="mono muted">{{ h.ip }}:{{ h.port }}</span>
+        <span class="badge {{ 'ok' if h.available == '1' else ('critical' if h.available == '2' else 'gray') }}">{{ h.available_label }}</span>
+        <span class="badge gray">问题 {{ h.problems|length }} · 指标 {{ h['items']|length }}</span>
+      </summary>
+      <div class="target-body">
+        {% if h.problems %}
+        <h3>当前问题</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>级别</th><th>问题</th><th>开始时间</th><th>持续时间(秒)</th><th>已确认</th></tr></thead>
+            <tbody>{% for p in h.problems %}<tr><td><span class="badge {{ 'critical' if p.severity in ['4','5'] else ('warning' if p.severity in ['2','3'] else 'info') }}">{{ p.severity_label }}</span></td><td>{{ p.name }}</td><td>{{ p.since }}</td><td>{{ p.duration_sec }}</td><td>{{ '是' if p.acknowledged else '否' }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        {% else %}<div class="notice">当前无未解决问题。</div>{% endif %}
+        {% if h['items'] %}
+        <h3>关键监控指标（最新值）</h3>
+        <div class="table-wrap table-scroll">
+          <table>
+            <thead><tr><th>监控项</th><th>Key</th><th>最新值</th><th>单位</th><th>更新时间</th></tr></thead>
+            <tbody>{% for it in h['items'] %}<tr><td>{{ it.name }}</td><td class="mono small">{{ it.key }}</td><td class="mono">{{ it.value }}</td><td>{{ it.units }}</td><td>{{ it.lastclock }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  {% elif z.status == 'error' %}
+    <div class="notice error">Zabbix 数据汇总失败：{{ z.message }}</div>
+  {% else %}
+    <div class="notice">Zabbix 数据汇总已跳过：{{ z.message or '未启用' }}</div>
+  {% endif %}
+</section>
+
+<footer>
+  {{ tagline }} · netinspect v{{ version }} 自动生成 · 采集方式：SSH 只读命令 + Zabbix 只读数据（API 或只读数据库查询）· 不包含任何登录密码，配置差异中的敏感行已脱敏
+</footer>
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll('.filters button');
+  var rows = document.querySelectorAll('#findings-table tbody tr');
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      buttons.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var f = btn.getAttribute('data-filter');
+      rows.forEach(function (tr) {
+        tr.style.display = (f === 'all' || tr.getAttribute('data-severity') === f) ? '' : 'none';
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

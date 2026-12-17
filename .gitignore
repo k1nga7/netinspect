@@ -1,0 +1,29 @@
+# ===== 本地配置与凭据（不要提交）=====
+.env
+.env.*
+!.env.example
+config/inventory.local.yaml
+config/*.local.yaml
+config/*.bak
+
+# ===== 运行数据（不要提交）=====
+reports/
+data/
+*.log
+*.db
+
+# ===== Python =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# ===== 构建产物 =====
+build/
+dist/
+*.spec
+*.exe
+*.msi
+*.zip

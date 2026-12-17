@@ -1,0 +1,126 @@
+# 巡检资产清单（示例模板）
+# 请按实际环境修改本文件，或直接在图形界面“资产管理”中新增/编辑资产。
+# 图形界面的修改保存在同目录的 inventory.local.yaml（本地覆盖层），不会改写本文件。
+#
+# 凭据优先级：环境变量 / .env（password_env）> 本地加密存储（password_enc）> 会话文件（session_file / scrt_session）> 交互输入。
+# 推荐在图形界面中直接填写密码（掩码输入、自动加密保存），或使用 password_env 指向 .env 中的变量。
+# 密码与密文不会写入报告、日志或历史库。
+# 安全约定：只巡检本清单中 enabled: true 的设备，设备侧均为只读命令；请勿将 IDC 生产设备纳入本工具。
+
+settings:
+  report_dir: ../reports
+  data_dir: ../data
+  raw_dir: raw
+  timeout: 15
+  command_timeout: 30
+  config_timeout: 90
+  parallel: 8
+
+zabbix:
+  # 示例默认关闭；接入真实 Zabbix 后改为 true 并填写 url 与主机白名单
+  enabled: false
+  url: http://zabbix.example.internal/api_jsonrpc.php
+  token_env: ZABBIX_TOKEN
+  # 未配置 ZABBIX_TOKEN 时，可通过 ssh_device_id 对应资产的 SSH 凭据，只读查询 Zabbix 本机数据库（仅 SELECT）
+  ssh_db_fallback: true
+  ssh_device_id: hq-monitor
+  db_conf: /etc/zabbix/zabbix_server.conf
+  db_timeout: 45
+  timeout: 20
+  # 只读取以下网段的主机（示例使用 RFC 5737 文档网段，请按实际环境修改）
+  include_networks:
+    - 192.0.2.0/24
+    - 198.51.100.0/24
+    - 127.0.0.0/8
+  exclude_name_keywords:
+    - IDC
+    - excluded-host
+  # 每个主机最多保留的关键指标条目数
+  max_items_per_host: 60
+
+# 已知并确认正常的发现项（示例）：命中后不计入异常统计与健康状态，报告中单列“已忽略项”
+# target_id / rule_id 支持 "*" 或前缀通配；match 为可选的详情子串匹配（不区分大小写）
+suppressions:
+  - target_id: hq-app
+    rule_id: linux.account.uid0
+    reason: 管理员确认运维账号为在用管理账号
+  - target_id: "*"
+    rule_id: linux.ssh.password_auth
+    reason: 环境仅使用密码认证，暂未启用公私钥
+
+# 巡检区域（可选）；未声明的区域会从 devices 中自动收集，也可在图形界面“管理区域…”中自建
+regions:
+  - HQ
+  - BRANCH
+
+devices:
+  # ======================= 总部（HQ）示例 =======================
+  - id: hq-fw
+    name: 总部边界防火墙（示例）
+    region: HQ
+    os: huawei_vrp
+    role: firewall
+    vendor: huawei
+    model: USG6315E
+    host: 192.0.2.1
+    port: 22
+    username: netadmin
+    zabbix_host: HQ-FW
+    monitored_interfaces: []
+    tags: [hq, network, firewall]
+
+  - id: hq-switch
+    name: 总部核心交换机（示例）
+    region: HQ
+    os: huawei_vrp
+    role: switch
+    vendor: huawei
+    model: S5731S-H
+    host: 192.0.2.2
+    port: 22
+    username: netadmin
+    # 可选：指定会话文件（自动识别 SecureCRT / Xshell 7 / MobaXterm 格式）
+    # session_file: sessions/hq-switch.ini
+    monitored_interfaces: []
+    tags: [hq, network, switch]
+
+  - id: hq-app
+    name: 总部应用服务器（示例）
+    region: HQ
+    os: linux
+    role: server
+    model: Ubuntu 24.04
+    host: 192.0.2.10
+    port: 22
+    username: netadmin
+    watch_services: []
+    check_docker: true
+    tags: [hq, linux]
+
+  - id: hq-monitor
+    name: 总部监控服务器（示例）
+    region: HQ
+    os: linux
+    role: server
+    model: Ubuntu 24.04
+    host: 192.0.2.20
+    port: 22
+    username: netadmin
+    zabbix_host: Zabbix server
+    watch_services: []
+    check_docker: false
+    tags: [hq, linux, monitor]
+
+  # ======================= 分支（BRANCH）示例 =======================
+  - id: branch-app
+    name: 分支应用服务器（示例）
+    region: BRANCH
+    os: linux
+    role: server
+    model: Rocky Linux 9
+    host: 198.51.100.10
+    port: 22
+    username: netadmin
+    watch_services: []
+    check_docker: true
+    tags: [branch, linux]
