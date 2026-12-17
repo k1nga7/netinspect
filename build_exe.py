@@ -52,7 +52,7 @@ if str(ROOT) not in sys.path:
 try:
     from netinspect import __version__ as APP_VERSION
 except Exception:  # noqa: BLE001
-    APP_VERSION = "0.3.3"
+    APP_VERSION = "0.3.4"
 
 
 def _arch_tag() -> str:

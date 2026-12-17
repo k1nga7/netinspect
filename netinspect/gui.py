@@ -13,6 +13,7 @@ from typing import Any
 
 from . import APP_NAME, TAGLINE, __version__
 from .paths import app_root
+from .vendors import is_network_os
 
 _ROOT = app_root()
 _INVENTORY = _ROOT / "config" / "inventory.yaml"
@@ -500,7 +501,7 @@ class InspectApp:
             try:
                 rows = []
                 for d in inv.devices:
-                    if not d.enabled or d.os != "huawei_vrp":
+                    if not d.enabled or not is_network_os(d.os):
                         continue
                     if selected and d.region.upper() not in selected:
                         continue

@@ -17,6 +17,7 @@ from .history import HistoryStore
 from .models import SEVERITY_LABEL
 from .runner import run_inspection
 from .secrets import SecretError, SecretResolver, check_device_credentials
+from .vendors import NETWORK_OS, os_label, os_short, rule_prefix
 
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -105,7 +106,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     print(header)
     print("-" * 140)
     for d in inv.devices:
-        kind = "Linux" if d.os == "linux" else f"华为/{d.role}"
+        kind = "Linux" if d.os == "linux" else f"{os_short(d.os)}/{d.role}"
         addr = f"{d.host}:{d.port}"
         state = "启用" if d.enabled else "停用"
         cred = check_device_credentials(d)
@@ -126,7 +127,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     thresholds = load_thresholds(_default_thresholds(inv, args.thresholds))
     print(f"资产清单：{inv.path}")
     print(f"设备数量：{len(inv.devices)}（启用 {sum(1 for d in inv.devices if d.enabled)}，停用 {sum(1 for d in inv.devices if not d.enabled)}）")
-    print(f"阈值配置：linux {len(thresholds.get('linux', {}))} 项，huawei {len(thresholds.get('huawei', {}))} 项")
+    net_keys = " / ".join(rule_prefix(x) for x in NETWORK_OS)
+    print(f"阈值配置：linux {len(thresholds.get('linux', {}))} 项，网络设备（{net_keys}，共用默认值，可按厂商覆盖）")
+    print("支持的网络设备类型：" + "，".join(f"{os_label(os_name)}({os_name})" for os_name in NETWORK_OS))
     devices = [d for d in inv.devices if d.enabled]
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(devices)))) as pool:
         probes = {d.id: pool.submit(_tcp_probe, d.host, d.port) for d in devices}

@@ -1,10 +1,10 @@
-# netinspect — 网络自动化巡检工具 (v0.3.3)
+# netinspect — 网络自动化巡检工具 (v0.3.4)
 
 > 网络设备/服务器 · 只读巡检 —— by: K1nga7
 
 面向多区域网络的只读巡检工具，提供命令行、桌面图形界面与一键巡检脚本：
 
-- **网络设备**：华为 USG 系列防火墙、S 系列交换机（SSH 只读 `display` 命令）
+- **网络设备（多厂商）**：华为 VRP（USG 防火墙 / S 系列交换机等）、华三 H3C Comware、思科 Cisco IOS / IOS-XE、锐捷 RGOS、深信服（AF / AC 等）；SSH 只读 `display` / `show` 命令，自动识别型号、CPU/内存、接口、路由、NTP 与基础安全配置
 - **服务器**：Linux（Ubuntu / Rocky Linux / Debian / Kali 等，SSH 只读系统查询命令）
 - **监控数据**：Zabbix 只读汇总。配置了 `ZABBIX_TOKEN` 时走只读 API；未配置时可通过指定服务器 SSH 只读查询 Zabbix 本机数据库（仅 `SELECT`，按网段白名单与名称关键字过滤）
 - **凭据**：支持环境变量 / `.env`、**本地加密存储的密码**（新增/编辑资产直接填写，导入模板可直接填 `password` 列）、以及终端会话文件（**Xshell 7 `.xsh`/`.xts`**、**MobaXterm `MobaXterm.ini`**、**SecureCRT `.ini`**）。不要求填写 `.env`
@@ -12,7 +12,7 @@
 - **图形界面**：巡检、连通性检查、配置差异、历史记录、清理旧记录、资产管理（新增/编辑/删除/启停/导入 CSV 或 YAML）、忽略项管理、自动打开报告
 - **报告**：中文单文件 HTML + JSON + CSV，自动保存历史记录与网络设备配置基线，配置变更自动 diff（敏感行脱敏）；已确认忽略的项单列“已忽略项”，不计入异常统计
 
-> 安全约定：**严禁将 IDC 生产设备纳入巡检**。资产清单与 Zabbix 白名单应排除生产核心区域；所有设备侧命令均为只读 `display` 或系统查询命令；密码仅以加密形式保存在本机配置，不写入报告、日志或历史库。
+> 安全约定：**严禁将 IDC 生产设备纳入巡检**。资产清单与 Zabbix 白名单应排除生产核心区域；所有设备侧命令均为只读 `display` / `show` 或系统查询命令（连接器内置只读命令前缀白名单，拒绝 `configure` / `system-view` / `reboot` 等配置类命令）；密码仅以加密形式保存在本机配置，不写入报告、日志或历史库。
 
 ---
 
@@ -25,14 +25,14 @@
 - Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进程序目录（`网络巡检工具.exe` + `_internal/`）
 - Windows 10/11 自带所需的系统运行库组件；32 位程序可在 64 位 Windows 上通过 WOW64 运行，但 64 位系统推荐使用 x64 版本
 - 首次运行会在程序同目录生成默认示例配置（`config/inventory.yaml`、`thresholds.yaml`、`assets.example.csv`、`.env.example`），不会覆盖已有配置
-- **启动速度（v0.3.3 优化）**：改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~1 秒**（旧单文件版实测约 30 秒）；安装/解压后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
+- **启动速度（自 v0.3.3 起优化）**：改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~1 秒**（旧单文件版实测约 30 秒）；安装/解压后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `netinspect-0.3.3-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
-| `netinspect-0.3.3-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
-| `netinspect-0.3.3-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
-| `netinspect-0.3.3-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
+| `netinspect-0.3.4-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `网络巡检工具.exe`（需保留同目录 `_internal` 文件夹） |
+| `netinspect-0.3.4-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建开始菜单/桌面快捷方式，启动最快） |
+| `netinspect-0.3.4-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
+| `netinspect-0.3.4-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
 | `SHA256SUMS.txt` | - | 以上文件的 SHA-256 校验值 |
 
 ### 1.2 源码运行 / 二次开发
@@ -60,7 +60,7 @@ python -m netinspect --version
 - 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「网络巡检工具」**
 - 源码运行时：双击项目目录下的 `启动巡检工具.bat`，或执行 `python -m netinspect gui`
 
-界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.3`。
+界面顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`，标题显示版本 `v0.3.4`。
 
 界面包含四个标签页：
 
@@ -203,17 +203,38 @@ netinspect cleanup
 
 ---
 
-## 5. 示例资产清单
+## 5. 支持的设备类型与示例资产清单
+
+### 5.1 支持的设备类型（`os` 字段）
+
+在 `config/inventory.yaml` 或图形界面“资产管理 → 类型（os）”中选择；`Device.from_dict` 与图形界面同时兼容常见别名（不区分大小写）：
+
+| `os` 规范值 | 厂商 / 系统 | 兼容别名 | 说明 |
+|---|---|---|---|
+| `linux` | Linux 服务器 | `ubuntu` | Paramiko 系统查询命令 |
+| `huawei_vrp` | 华为 VRP | `huawei`、`vrp` | `display` 命令（USG6315E / S5731S 等） |
+| `h3c_comware` | 华三 H3C Comware | `h3c`、`hp_comware`、`comware` | `display` 命令（Comware 5 / 7） |
+| `cisco_ios` | 思科 Cisco IOS / IOS-XE | `cisco`、`ios`、`cisco_xe` | `show` 命令（`terminal length 0`） |
+| `ruijie_os` | 锐捷 RGOS | `ruijie`、`rgos` | `show` 命令（`terminal length 0`） |
+| `sangfor` | 深信服（AF / AC 等） | `深信服` | 依次尝试 `show` 风格与常见 CLI，尽力解析 |
+
+> 深信服各产品线的 SSH CLI 差异较大，采集器会按顺序尝试多个只读命令（如 `show version` / `show cpu` / `show memory` / `show interface brief` / `show ip interface brief` / `show running-config` 等）并兼容多种输出格式；若某型号部分命令不被支持，会在报告的“部分采集命令执行失败”中提示，其余已识别指标仍正常展示，可在 `reports/<run_id>/raw/<设备ID>/` 查看原始输出。
+
+### 5.2 示例资产清单
 
 示例清单位于 `config/inventory.yaml`，仅用于演示配置格式，所有地址均为 RFC 5737 文档网段，不可路由：
 
-| 区域 | 设备 id | 示例地址 | 说明 |
-|---|---|---|---|
-| HQ | `hq-fw` | 192.0.2.1:22 | 华为 USG 防火墙示例 |
-| HQ | `hq-switch` | 192.0.2.2:22 | 华为 S 系列交换机示例 |
-| HQ | `hq-app` | 192.0.2.10:22 | Linux 应用服务器示例（含 Docker 检查） |
-| HQ | `hq-monitor` | 192.0.2.20:22 | Linux 监控服务器示例（Zabbix 数据库回退目标） |
-| BRANCH | `branch-app` | 198.51.100.10:22 | Linux 分支应用服务器示例 |
+| 区域 | 设备 id | `os` | 示例地址 | 说明 |
+|---|---|---|---|---|
+| HQ | `hq-fw` | `huawei_vrp` | 192.0.2.1:22 | 华为 USG 防火墙示例 |
+| HQ | `hq-switch` | `huawei_vrp` | 192.0.2.2:22 | 华为 S 系列交换机示例 |
+| HQ | `hq-h3c-switch` | `h3c_comware` | 192.0.2.3:22 | 华三汇聚交换机示例 |
+| HQ | `hq-cisco-switch` | `cisco_ios` | 192.0.2.4:22 | 思科接入交换机示例 |
+| HQ | `hq-ruijie-switch` | `ruijie_os` | 192.0.2.5:22 | 锐捷接入交换机示例 |
+| HQ | `hq-sangfor-fw` | `sangfor` | 192.0.2.6:22 | 深信服下一代防火墙示例 |
+| HQ | `hq-app` | `linux` | 192.0.2.10:22 | Linux 应用服务器示例（含 Docker 检查） |
+| HQ | `hq-monitor` | `linux` | 192.0.2.20:22 | Linux 监控服务器示例（Zabbix 数据库回退目标） |
+| BRANCH | `branch-app` | `linux` | 198.51.100.10:22 | Linux 分支应用服务器示例 |
 
 请通过图形界面“资产管理”或直接编辑 `config/inventory.yaml` 替换为实际纳管设备；Zabbix 白名单请同步调整，确保不包含生产核心区域。
 
@@ -234,20 +255,34 @@ netinspect cleanup
 - 服务：失败的 systemd 单元、`watch_services` 中关注的服务、Docker 容器状态（未安装/守护进程不可用会明确标注）
 - 证书：可选的 `cert_endpoints`（`host:port`）证书到期检查
 
-### 华为 VRP（USG / S 系列）
+### 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服）
 
-- 版本与运行时长：型号、VRP 版本、软件版本、uptime
-- CPU / 内存利用率
-- 接口：`display interface brief` 的 PHY/Protocol 状态、利用率、错包计数
-  - 在 `config/inventory.yaml` 对应设备的 `monitored_interfaces` 中填写关键接口名（如 `GigabitEthernet0/0/1`）后，接口 down / 管理性关闭 / 错包会触发告警；未填写时仅提示存在累计错包的 UP 接口
-- 路由：路由统计（Total/Active，Active 为 0 告警）
-- NTP：`display ntp-service status` 同步状态
-- 基础配置：Telnet 是否开启、SSH(stelnet) 是否启用、NTP 服务器、日志服务器、SNMP、本地用户数量
-- 配置基线：每次保存完整运行配置到 `data/history.db`，与上次对比；有变化时生成告警与脱敏 diff
+各厂商统一采集以下指标（只读命令，连接器仅允许 `display `、`show `、`screen-length `、`terminal length `、`terminal width ` 前缀）：
+
+| 指标 | 华为 VRP | 华三 Comware | 思科 IOS | 锐捷 RGOS | 深信服 |
+|---|---|---|---|---|---|
+| 版本 / 运行时长 | `display version` | `display version` | `show version` | `show version` | `show version` 等（回退 `display version`） |
+| CPU | `display cpu-usage` | `display cpu-usage` | `show processes cpu`（回退 `show cpu`） | `show cpu`（回退 `show processes cpu`） | `show cpu` / `show system resource` 等 |
+| 内存 | `display memory-usage`（回退 `display memory`） | `display memory`（回退 `display memory-usage`） | `show processes memory` 等 | `show memory` 等 | `show memory` / `show system resource` 等 |
+| 接口 | `display interface brief` | `display interface brief` | `show ip interface brief` | `show ip interface brief` | `show interface brief` / `show ip interface brief` / `show interface` 等 |
+| 路由 | `display ip routing-table statistics` | `display ip routing-table statistics` | `show ip route summary` | `show ip route summary` / `show ip route` | `show ip route summary` 等 |
+| NTP | `display ntp-service status` | `display ntp-service status` | `show ntp status` | `show ntp status` | `show ntp status` / `show ntp-service status` |
+| 配置基线 | `display current-configuration` | `display current-configuration` | `show running-config` | `show running-config` | `show running-config` / `show configuration` 等 |
+
+- 版本与运行时长：型号、系统/软件版本、补丁、uptime
+- CPU / 内存利用率（超过阈值触发警告/严重告警，阈值按厂商前缀可单独调整）
+- 接口：接口 UP / DOWN / 管理性关闭（admin down）状态、利用率与错包计数（不同厂商输出格式自动识别）
+  - 在 `config/inventory.yaml` 对应设备的 `monitored_interfaces` 中填写关键接口名（如 `GigabitEthernet0/0/1`、`GE1/0/1`）后，接口 down / 管理性关闭 / 错包会触发告警；未填写时仅提示存在累计错包的 UP 接口
+  - 思科/锐捷/深信服的 `show ip interface brief` 类摘要输出不含错包计数，因此不判定错包；接口状态仍会判定
+- 路由：路由总数 / 活跃路由数（识别不到总数时跳过该规则；活跃路由为 0 告警）
+- NTP：同步状态、stratum、参考时钟
+- 基础配置：Telnet 是否开启、SSH 是否启用、NTP 服务器、日志服务器、SNMP、本地用户数量（各厂商配置语法分别解析）
+- 配置基线：每次保存脱敏后的运行配置到 `data/history.db`，与上次对比；有变化时生成告警与脱敏 diff（已覆盖华为/华三/思科/锐捷/深信服的敏感行：密码、secret、SNMP community/user、key 等）
+- 规则 ID 按厂商前缀区分：`huawei.*`、`h3c.*`、`cisco.*`、`ruijie.*`、`sangfor.*`（可在“忽略项”中按前缀通配忽略）
 
 ### 阈值调整
 
-编辑 `config/thresholds.yaml` 可调整 CPU/内存/磁盘/inode/登录失败次数等阈值，无需改代码。
+编辑 `config/thresholds.yaml` 可调整 CPU/内存/磁盘/inode/登录失败次数等阈值，无需改代码。网络设备阈值默认可在 `huawei` 段设置（各厂商共用），也可用 `h3c` / `cisco` / `ruijie` / `sangfor` 段按厂商单独覆盖。
 
 ---
 
@@ -266,7 +301,7 @@ netinspect/
     ├── latest.html           # 最近一次巡检报告（可直接浏览器打开）
     ├── latest_summary.json
     └── <巡检编号>/
-        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.3 与标语）
+        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.4 与标语）
         ├── summary.json      # 完整结构化数据
         ├── findings.csv      # 异常清单（UTF-8 BOM，Excel 可直接打开）
         └── raw/<设备ID>/*.txt  # 原始命令输出（配置明文不入报告）
@@ -281,7 +316,7 @@ HTML 报告包含：整体状态与统计卡片（页眉显示工具版本与标
 ```
 netinspect/
 ├── netinspect/
-│   ├── __init__.py           # 版本 0.3.3 / APP_NAME / TAGLINE
+│   ├── __init__.py           # 版本 0.3.4 / APP_NAME / TAGLINE
 │   ├── cli.py                # CLI 入口（run/list/check/history/diff/cleanup/gui）
 │   ├── gui.py                # 图形界面主窗口（巡检/动态区域/区域管理/清理/历史）
 │   ├── gui_tabs.py           # 资产管理页、忽略项管理页、区域管理对话框
@@ -294,9 +329,11 @@ netinspect/
 │   ├── cleanup.py            # 清理旧报告 / 旧历史 / 缓存 / .bak
 │   ├── paths.py              # 源码与 PyInstaller 冻结环境路径解析
 │   ├── config.py             # 清单与阈值加载（叠加本地覆盖与区域合并）
-│   ├── connectors.py         # Paramiko（Linux）与 Netmiko（华为）连接器
+│   ├── vendors.py            # 多厂商 OS 类型/别名、Netmiko 驱动、只读命令与规则前缀
+│   ├── connectors.py         # Paramiko（Linux）与 Netmiko（多厂商网络设备）连接器、只读命令白名单
 │   ├── collectors/linux.py   # Linux 采集与解析
-│   ├── collectors/huawei.py  # 华为 VRP 采集与解析
+│   ├── collectors/huawei.py  # 华为 VRP 采集与解析（兼容华三 Comware 输出）
+│   ├── collectors/network.py # 华三/思科/锐捷/深信服采集、通用解析与命令回退
 │   ├── rules.py              # 规则判定（生成中文 Finding）
 │   ├── zabbix.py             # Zabbix 只读采集（API 或 SSH 只读数据库查询）
 │   ├── history.py            # SQLite 历史与配置 diff/脱敏
@@ -313,7 +350,7 @@ netinspect/
 ├── tests/test_netinspect.py  # 离线单测
 ├── config/                   # 示例清单、示例导入模板、阈值
 ├── .env.example              # 可选的环境变量凭据覆盖模板
-└── pyproject.toml            # 版本 0.3.3
+└── pyproject.toml            # 版本 0.3.4
 ```
 
 ### 离线测试
@@ -322,7 +359,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 26 项单测全部通过，覆盖：Linux/华为解析与规则、Zabbix 白名单 SQL、配置 diff 脱敏、报告渲染（含版本/标语/通用文案）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 33 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 白名单 SQL、配置 diff 脱敏、报告渲染（含版本/标语/通用文案）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 
@@ -349,8 +386,8 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.3-windows-x64/`、`dist/netinspect-0.3.3-windows-x64-portable.zip`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.3-windows-x86/`、`dist/netinspect-0.3.3-windows-x86-portable.zip`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/netinspect-0.3.4-windows-x64/`、`dist/netinspect-0.3.4-windows-x64-portable.zip`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/netinspect-0.3.4-windows-x86/`、`dist/netinspect-0.3.4-windows-x86-portable.zip`
 - 默认输出名由版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
 - 可选参数：`--skip-zip` 只生成目录；`--clean-only` 仅清理 `build/` 与 `*.spec`
 
@@ -364,12 +401,12 @@ PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --dir dist/netinspect-0.3.3-windows-x64
-python build_msi.py --dir dist/netinspect-0.3.3-windows-x86
+python build_msi.py --dir dist/netinspect-0.3.4-windows-x64
+python build_msi.py --dir dist/netinspect-0.3.4-windows-x86
 # 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套目录版/zip + msi）
 ```
 
-产物：`dist/netinspect-0.3.3-windows-x64.msi`、`dist/netinspect-0.3.3-windows-x86.msi`。
+产物：`dist/netinspect-0.3.4-windows-x64.msi`、`dist/netinspect-0.3.4-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
 - `build_msi.py` 读取目录中 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录
@@ -379,7 +416,7 @@ python build_msi.py --dir dist/netinspect-0.3.3-windows-x86
   - x86 安装到 `%LOCALAPPDATA%\Programs\网络巡检工具 (x86)\网络巡检工具.exe`，快捷方式名 `网络巡检工具 (32 位)`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
 - 安装包不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
-- 支持静默安装：`msiexec /i dist/netinspect-0.3.3-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.3-windows-x64.msi /qn`
+- 支持静默安装：`msiexec /i dist/netinspect-0.3.4-windows-x64.msi /qn`，卸载：`msiexec /x dist/netinspect-0.3.4-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 
@@ -393,7 +430,7 @@ Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 
 ## 10. 注意事项与后续可调项
 
-- 华为设备命令输出格式会随 VRP 版本略有差异；首次对真实设备执行后，可查看 `reports/<run_id>/raw/` 原始输出确认解析是否完整
+- 华为 / 华三 / 思科 / 锐捷 / 深信服的命令输出格式会随型号、系统版本与产品线差异略有不同（尤其是深信服各产品线 CLI）；首次对真实设备执行后，可查看 `reports/<run_id>/raw/` 原始输出确认解析是否完整，解析器会尽量兼容多版本格式，识别不到的可选指标保持为空而不误报
 - 首次巡检会为网络设备建立配置基线（无 diff 告警）；之后每次巡检自动比较。防火墙配置输出首行附带的采集时间戳会被归一化忽略，不会误报配置变更
 - 网络设备的 `monitored_interfaces` 初始为空（避免把未使用的 down 端口全部报成严重异常）；首次采集后可根据实际业务接口填写
 - Zabbix Token 建议设置有效期并定期轮换；API 模式只调用只读接口，数据库回退模式只执行 `SELECT` 查询

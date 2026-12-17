@@ -5,6 +5,7 @@ from typing import Any
 
 from .config import Device
 from .models import Finding
+from .vendors import os_short, rule_prefix
 
 
 def _add(findings: list[Finding], device: Device, rule_id: str, severity: str, category: str,
@@ -228,11 +229,31 @@ def check_linux(device: Device, metrics: dict[str, Any], thresholds: dict[str, A
 
 
 # ---------------------------------------------------------------------------
-# 华为 VRP
+# 网络设备（华为 VRP / 华三 Comware / 思科 IOS / 锐捷 RGOS / 深信服）
 # ---------------------------------------------------------------------------
 
+_NETWORK_DEFAULT_THRESHOLDS: dict[str, Any] = {
+    "cpu_warning": 80, "cpu_critical": 90,
+    "memory_warning": 80, "memory_critical": 90,
+    "reboot_recent_minutes": 10,
+}
+
+
 def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, Any]) -> list[Finding]:
-    cfg = thresholds.get("huawei", {})
+    """兼容旧调用：华为 VRP 规则（规则前缀固定为 huawei）。"""
+    return _check_network(device, metrics, thresholds, prefix="huawei")
+
+
+def check_network(device: Device, metrics: dict[str, Any], thresholds: dict[str, Any]) -> list[Finding]:
+    """多厂商网络设备规则：规则 ID 使用厂商前缀（huawei / h3c / cisco / ruijie / sangfor）。"""
+    return _check_network(device, metrics, thresholds, prefix=rule_prefix(device.os))
+
+
+def _check_network(device: Device, metrics: dict[str, Any], thresholds: dict[str, Any], prefix: str = "huawei") -> list[Finding]:
+    cfg = dict(_NETWORK_DEFAULT_THRESHOLDS)
+    cfg.update(thresholds.get("huawei", {}) or {})  # 兼容旧配置：huawei 段也作为各网络设备默认阈值
+    cfg.update(thresholds.get(prefix, {}) or {})
+    label = os_short(device.os)
     findings: list[Finding] = []
     cpu = metrics.get("cpu") or {}
     mem = metrics.get("memory") or {}
@@ -247,10 +268,10 @@ def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, 
             extra.append(f"峰值 {cpu['max_percent']}%")
         detail = f"当前 CPU 利用率 {cpu_val}%" + ("（" + "，".join(extra) + "）" if extra else "")
         if cpu_val >= cfg["cpu_critical"]:
-            _add(findings, device, "huawei.cpu.high", "critical", "cpu", "CPU 利用率过高", detail,
+            _add(findings, device, f"{prefix}.cpu.high", "critical", "cpu", "CPU 利用率过高", detail,
                  actual=f"{cpu_val}%", expected=f"< {cfg['cpu_warning']}%", suggestion="检查业务流量、异常会话或安全策略日志，必要时排查高占用进程。")
         elif cpu_val >= cfg["cpu_warning"]:
-            _add(findings, device, "huawei.cpu.warn", "warning", "cpu", "CPU 利用率偏高", detail,
+            _add(findings, device, f"{prefix}.cpu.warn", "warning", "cpu", "CPU 利用率偏高", detail,
                  actual=f"{cpu_val}%", expected=f"< {cfg['cpu_warning']}%", suggestion="持续观察 CPU 趋势，结合流量和会话数排查。")
 
     mem_val = mem.get("usage_percent")
@@ -266,15 +287,15 @@ def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, 
         if extra_mem:
             detail += "（管理面 " + f"{mem.get('usage_percent')}%，" + "，".join(extra_mem) + "）"
         if mem_val >= cfg["memory_critical"]:
-            _add(findings, device, "huawei.memory.high", "critical", "memory", "内存利用率过高", detail,
+            _add(findings, device, f"{prefix}.memory.high", "critical", "memory", "内存利用率过高", detail,
                  actual=f"{mem_val}%", expected=f"< {cfg['memory_warning']}%", suggestion="检查会话表、ARP/路由表项及内存占用，必要时重启空闲服务或升级扩容。")
         elif mem_val >= cfg["memory_warning"]:
-            _add(findings, device, "huawei.memory.warn", "warning", "memory", "内存利用率偏高", detail,
+            _add(findings, device, f"{prefix}.memory.warn", "warning", "memory", "内存利用率偏高", detail,
                  actual=f"{mem_val}%", expected=f"< {cfg['memory_warning']}%", suggestion="关注内存趋势，排查异常表项增长。")
 
     uptime_sec = ver.get("uptime_seconds")
     if uptime_sec is not None and 0 <= uptime_sec < cfg.get("reboot_recent_minutes", 10) * 60:
-        _add(findings, device, "huawei.uptime.recent_reboot", "warning", "system", "设备近期发生过重启",
+        _add(findings, device, f"{prefix}.uptime.recent_reboot", "warning", "system", "设备近期发生过重启",
              f"设备 uptime 仅 {uptime_sec} 秒", actual=ver.get("uptime_text"), expected=f"> {cfg.get('reboot_recent_minutes', 10)} 分钟",
              suggestion="确认是否为计划内重启；如非计划内，请检查掉电、死机日志及告警。")
 
@@ -286,32 +307,32 @@ def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, 
     for name in monitored:
         intf = by_name.get(name.lower())
         if not intf:
-            _add(findings, device, f"huawei.interface.{name}.missing", "warning", "interfaces", f"未找到监控接口 {name}",
-                 "display interface brief 输出中没有该接口", actual="不存在", expected="存在", suggestion="核对资产清单 monitored_interfaces 中的接口名。")
+            _add(findings, device, f"{prefix}.interface.{name}.missing", "warning", "interfaces", f"未找到监控接口 {name}",
+                 "接口摘要输出中没有该接口", actual="不存在", expected="存在", suggestion="核对资产清单 monitored_interfaces 中的接口名。")
             continue
         if intf.get("admin_down"):
-            _add(findings, device, f"huawei.interface.{name}.down", "critical", "interfaces", f"监控接口 {name} 被管理性关闭",
-                 f"PHY={intf.get('phy')} Protocol={intf.get('protocol')}（*down 表示 administratively down）",
-                 actual="管理性关闭", expected="up/up", suggestion=f"确认该接口是否应启用；如需要请在设备上 undo shutdown。")
+            _add(findings, device, f"{prefix}.interface.{name}.down", "critical", "interfaces", f"监控接口 {name} 被管理性关闭",
+                 f"物理/链路状态={intf.get('phy')}，协议={intf.get('protocol')}",
+                 actual="管理性关闭", expected="up/up", suggestion="确认该接口是否应启用；如需要请在设备上启用该接口（如 undo shutdown / no shutdown）。")
         elif not intf.get("up"):
-            _add(findings, device, f"huawei.interface.{name}.down", "critical", "interfaces", f"监控接口 {name} 状态异常",
-                 f"PHY={intf.get('phy')} Protocol={intf.get('protocol')}", actual=f"{intf.get('phy')}/{intf.get('protocol')}", expected="up/up",
+            _add(findings, device, f"{prefix}.interface.{name}.down", "critical", "interfaces", f"监控接口 {name} 状态异常",
+                 f"物理/链路状态={intf.get('phy')}，协议={intf.get('protocol')}", actual=f"{intf.get('phy')}/{intf.get('protocol')}", expected="up/up",
                  suggestion="检查对端设备、光模块/线缆及接口配置。")
         if intf.get("in_errors", 0) > 0 or intf.get("out_errors", 0) > 0:
-            _add(findings, device, f"huawei.interface.{name}.errors", "warning", "interfaces", f"监控接口 {name} 存在错包",
+            _add(findings, device, f"{prefix}.interface.{name}.errors", "warning", "interfaces", f"监控接口 {name} 存在错包",
                  f"inErrors={intf.get('in_errors')} outErrors={intf.get('out_errors')}", actual=intf.get("in_errors", 0) + intf.get("out_errors", 0),
                  expected=0, suggestion="检查线缆、光模块、双工/速率协商；若为累计计数且不再增长可忽略。")
     if not monitored:
         err_ifaces = [i for i in interfaces if i.get("up") and (i.get("in_errors", 0) > 0 or i.get("out_errors", 0) > 0)]
         if err_ifaces:
             detail = ", ".join(f"{i['name']}(in:{i['in_errors']}/out:{i['out_errors']})" for i in err_ifaces[:10])
-            _add(findings, device, "huawei.interfaces.errors", "info", "interfaces", "部分 UP 接口存在累计错包",
+            _add(findings, device, f"{prefix}.interfaces.errors", "info", "interfaces", "部分 UP 接口存在累计错包",
                  detail, actual=len(err_ifaces), expected=0, suggestion="确认错包计数是否持续增长；若持续增长请检查物理链路。")
 
     # 路由
     routing = metrics.get("routing") or {}
     if routing.get("total") is not None and routing.get("active") == 0:
-        _add(findings, device, "huawei.routing.empty", "critical", "routing", "路由表没有活跃路由",
+        _add(findings, device, f"{prefix}.routing.empty", "critical", "routing", "路由表没有活跃路由",
              f"路由统计 total={routing.get('total')} active={routing.get('active')}", actual=0, expected="> 0",
              suggestion="检查路由协议邻居、静态路由及接口状态。")
 
@@ -321,26 +342,27 @@ def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, 
         detail = f"clock status: {ntp.get('status') or '未知'}"
         if ntp.get("enabled") is False:
             detail = "NTP 未启用"
-        _add(findings, device, "huawei.ntp.unsynced", "warning", "ntp", "NTP 时间未同步", detail,
-             actual=ntp.get("status") or "未同步", expected="synchronized", suggestion="检查 ntp-service 配置、到 NTP 服务器的网络可达性及 clock status。")
+        _add(findings, device, f"{prefix}.ntp.unsynced", "warning", "ntp", "NTP 时间未同步", detail,
+             actual=ntp.get("status") or "未同步", expected="synchronized",
+             suggestion="检查 NTP 服务器配置、到 NTP 服务器的网络可达性及 NTP 同步状态。")
 
     # 基础配置
     basic = metrics.get("config_basic")
     if basic:
         if basic.get("telnet_enabled"):
-            _add(findings, device, "huawei.config.telnet", "warning", "config", "设备开启了 Telnet 服务",
-                 "配置中发现 telnet server enable 或 vty 允许 telnet 接入", actual="开启", expected="关闭",
-                 suggestion="建议关闭 telnet，仅使用 SSH (stelnet) 管理设备。")
+            _add(findings, device, f"{prefix}.config.telnet", "warning", "config", "设备开启了 Telnet 服务",
+                 f"{label}设备配置中发现 Telnet 服务启用语句或 VTY 允许 telnet 接入", actual="开启", expected="关闭",
+                 suggestion="建议关闭 Telnet，仅使用 SSH 管理设备。")
         if not basic.get("ssh_enabled"):
-            _add(findings, device, "huawei.config.ssh", "info", "config", "配置中未发现 SSH 服务启用语句",
-                 "未发现 stelnet server enable / stelnet ipv4 server enable / ssh server enable，请人工核实 SSH 管理方式",
+            _add(findings, device, f"{prefix}.config.ssh", "info", "config", "配置中未发现 SSH 服务启用语句",
+                 f"未在{label}设备配置中发现 SSH 服务启用相关语句，请人工核实 SSH 管理方式",
                  actual="未发现", expected="开启", suggestion="确认 SSH 服务处于启用状态，并限制 VTY 来源。")
         if not basic.get("ntp_servers"):
-            _add(findings, device, "huawei.config.ntp", "warning", "config", "未配置 NTP 服务器",
-                 "配置中没有 ntp-service unicast-server / unicast-peer", actual="未配置", expected="已配置 NTP 服务器",
+            _add(findings, device, f"{prefix}.config.ntp", "warning", "config", "未配置 NTP 服务器",
+                 f"配置中没有发现{label}设备的 NTP 服务器配置", actual="未配置", expected="已配置 NTP 服务器",
                  suggestion="配置统一的内网 NTP 服务器，保证日志和证书时间准确。")
         if not basic.get("loghosts"):
-            _add(findings, device, "huawei.config.loghost", "warning", "config", "未配置远程日志服务器",
-                 "配置中没有 info-center loghost", actual="未配置", expected="已配置日志服务器",
-                 suggestion="配置 info-center loghost 将日志集中送往日志服务器，便于审计与故障追溯。")
+            _add(findings, device, f"{prefix}.config.loghost", "warning", "config", "未配置远程日志服务器",
+                 f"配置中没有发现{label}设备的远程日志服务器配置", actual="未配置", expected="已配置日志服务器",
+                 suggestion="配置远程日志服务器将日志集中收集，便于审计与故障追溯。")
     return findings

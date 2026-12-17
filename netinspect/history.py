@@ -11,6 +11,8 @@ from typing import Any
 
 _SENSITIVE_LINE = re.compile(
     r"(?i)(password|secret|cipher|pre-shared-key|snmp-agent\s+community|snmp-agent\s+usm-user|"
+    r"snmp-server\s+(?:community|user|group|host)|radius-server\s+key|tacacs-server\s+key|"
+    r"key-string|(?<![\w-])key\s+\d+\s+\S|"
     r"private-key|public-key|authentication-mode|set\s+authentication|local-user\s+\S+)"
 )
 

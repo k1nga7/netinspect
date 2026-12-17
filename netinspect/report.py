@@ -10,6 +10,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import TAGLINE, __version__
 from .models import SEVERITY_LABEL, RunResult, TargetResult
+from .vendors import VENDOR_META, is_network_os, os_label
 
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -134,10 +135,11 @@ def build_target_view(t: TargetResult) -> dict[str, Any]:
         if certs:
             tables.append(_table("TLS 证书", ["端点", "主题", "到期时间(UTC)", "剩余天数"],
                                  [[c.get("endpoint"), c.get("subject"), c.get("not_after"), c.get("days_left")] for c in certs]))
-    elif t.os == "huawei_vrp" and m:
+    elif is_network_os(t.os) and m:
         v = m.get("version", {})
         cards.append(_card("系统信息", [
-            ("系统名称", v.get("sysname")), ("型号", v.get("model") or t.model), ("VRP 版本", v.get("vrp_version")),
+            ("系统名称", v.get("sysname")), ("厂商/系统", os_label(t.os)), ("型号", v.get("model") or t.model),
+            ("系统版本", v.get("os_version") or v.get("vrp_version")),
             ("软件版本", v.get("software_version")), ("运行时长", v.get("uptime_text")),
             ("运行天数", v.get("uptime_days")), ("补丁", v.get("patch")),
         ]))
@@ -158,8 +160,8 @@ def build_target_view(t: TargetResult) -> dict[str, Any]:
         intf_info = m.get("interface_info", {})
         summ = intf_info.get("summary", {})
         cards.append(_card("接口概览", [
-            ("接口总数", summ.get("total")), ("UP", summ.get("up")), ("DOWN(物理)", summ.get("down")),
-            ("管理性关闭(*down)", summ.get("admin_down")), ("含错包接口数", summ.get("with_errors")),
+            ("接口总数", summ.get("total")), ("UP", summ.get("up")), ("DOWN(链路/物理)", summ.get("down")),
+            ("管理性关闭", summ.get("admin_down")), ("含错包接口数", summ.get("with_errors")),
             ("监控接口", ", ".join(t.monitored_interfaces) or "未指定（不判定接口 down）"),
         ]))
         rt = m.get("routing", {})
@@ -178,7 +180,7 @@ def build_target_view(t: TargetResult) -> dict[str, Any]:
         basic = m.get("config_basic")
         if basic:
             cards.append(_card("基础配置检查", [
-                ("SSH(stelnet) 启用", _yesno(basic.get("ssh_enabled"))),
+                ("SSH 启用", _yesno(basic.get("ssh_enabled"))),
                 ("SSH 端口(配置)", basic.get("ssh_port")),
                 ("Telnet 启用", _yesno(basic.get("telnet_enabled"))),
                 ("NTP 服务器", ", ".join(basic.get("ntp_servers", [])) or "未配置"),
@@ -210,7 +212,7 @@ def build_target_view(t: TargetResult) -> dict[str, Any]:
                              _fmt(i.get("in_utilization"), "%") if i.get("in_utilization") is not None else "—",
                              _fmt(i.get("out_utilization"), "%") if i.get("out_utilization") is not None else "—",
                              i.get("in_errors"), i.get("out_errors")])
-            tables.append(_table("接口列表", ["接口", "PHY", "Protocol", "入方向利用率", "出方向利用率", "入错包", "出错包"], rows))
+            tables.append(_table("接口列表", ["接口", "物理/链路", "协议/状态", "入方向利用率", "出方向利用率", "入错包", "出错包"], rows))
     return {"cards": cards, "tables": tables}
 
 
@@ -252,6 +254,7 @@ def generate_reports(result: RunResult, out_dir: Path, save_raw: bool = True) ->
     html = template.render(
         r=data, targets=data["targets"], findings=findings, views=views, z=data.get("zabbix", {}),
         severity_labels=SEVERITY_LABEL, version=__version__, tagline=TAGLINE,
+        os_meta={key: str(meta["label"]) for key, meta in VENDOR_META.items()},
     )
     html_path = out_dir / "report.html"
     html_path.write_text(html, encoding="utf-8")

@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 
 from .credstore import encrypt_secret, is_encrypted
+from .vendors import SUPPORTED_OS, normalize_os
 
 LOCAL_FILENAME = "inventory.local.yaml"
 DEVICE_KEYS = [
@@ -25,7 +26,7 @@ DEVICE_KEYS = [
     "password_env", "scrt_session", "password_enc", "session_file", "enabled", "tags",
     "zabbix_host", "monitored_interfaces", "watch_services", "check_docker", "cert_endpoints",
 ]
-_OS_VALUES = ("linux", "huawei_vrp")
+_OS_VALUES = SUPPORTED_OS
 _BOOL_TRUE = {"1", "true", "yes", "y", "on", "是"}
 _BOOL_FALSE = {"0", "false", "no", "n", "off", "否"}
 _REGION_RE = re.compile(r"^[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff_-]{0,15}$")
@@ -316,9 +317,9 @@ def validate_device(raw: dict[str, Any]) -> list[str]:
     for field, label in (("name", "名称"), ("region", "区域"), ("host", "地址")):
         if not str(raw.get(field, "")).strip():
             errors.append(f"缺少{label}")
-    os_name = str(raw.get("os", "")).lower()
+    os_name = normalize_os(raw.get("os", "")) or str(raw.get("os", "")).strip().lower()
     if os_name not in _OS_VALUES:
-        errors.append("os 只能是 linux 或 huawei_vrp")
+        errors.append("os 只能是 " + " / ".join(_OS_VALUES) + "（兼容别名 h3c / cisco / ruijie / hp_comware 等）")
     try:
         port = int(raw.get("port", 22))
         if not 1 <= port <= 65535:
@@ -366,7 +367,8 @@ def normalize_device(raw: dict[str, Any]) -> dict[str, Any]:
             value = str(value).strip()
         out[key] = value
     out["region"] = str(out.get("region", "")).upper()
-    out["os"] = str(out.get("os", "")).lower()
+    raw_os = str(out.get("os", "")).strip()
+    out["os"] = normalize_os(raw_os) or raw_os.lower()
     return out
 
 

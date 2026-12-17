@@ -9,14 +9,17 @@ import yaml
 
 from netinspect.collectors import huawei as hw
 from netinspect.collectors import linux as lx
-from netinspect.config import Device, load_thresholds
+from netinspect.collectors import network as nw
+from netinspect.config import ConfigError, Device, load_thresholds
+from netinspect.connectors import CommandFailed, _check_network_command
 from netinspect.history import HistoryStore, make_redacted_diff, normalize_config
 from netinspect.models import RunResult, TargetResult
 from netinspect.report import generate_reports
-from netinspect.rules import check_huawei, check_linux
-from netinspect.runner import apply_suppressions, run_inspection
+from netinspect.rules import check_huawei, check_linux, check_network
+from netinspect.runner import apply_suppressions, clean_config_output, run_inspection
 from netinspect.secrets import SecretResolver
 from netinspect.config import load_inventory
+from netinspect import vendors
 
 TH = load_thresholds(None)
 
@@ -262,6 +265,281 @@ class HuaweiParserTests(unittest.TestCase):
         self.assertEqual(ids["huawei.config.loghost"], "warning")
 
 
+class MultiVendorParserTests(unittest.TestCase):
+    def test_vendor_os_aliases_and_validation(self):
+        from netinspect.overlay import normalize_device, validate_device
+
+        self.assertEqual(vendors.normalize_os("huawei"), "huawei_vrp")
+        self.assertEqual(vendors.normalize_os("H3C"), "h3c_comware")
+        self.assertEqual(vendors.normalize_os("hp_comware"), "h3c_comware")
+        self.assertEqual(vendors.normalize_os("cisco"), "cisco_ios")
+        self.assertEqual(vendors.normalize_os("RGOS"), "ruijie_os")
+        self.assertEqual(vendors.normalize_os("深信服"), "sangfor")
+        self.assertIsNone(vendors.normalize_os("unknown_os"))
+        self.assertTrue(vendors.is_network_os("h3c_comware"))
+        self.assertFalse(vendors.is_network_os("linux"))
+
+        raw = {"id": "h3c-sw", "name": "华三交换机", "region": "HQ", "os": "h3c", "host": "192.0.2.3"}
+        dev = Device.from_dict(raw, 0)
+        self.assertEqual(dev.os, "h3c_comware")
+        self.assertEqual(dev.vendor, "h3c")
+        self.assertEqual(normalize_device(raw)["os"], "h3c_comware")
+        self.assertEqual(validate_device(normalize_device(raw)), [])
+        bad = {"id": "x1", "name": "未知设备", "region": "HQ", "os": "fortinet", "host": "192.0.2.9"}
+        self.assertTrue(any("os" in e for e in validate_device(normalize_device(bad))))
+        with self.assertRaises(ConfigError):
+            Device.from_dict(bad, 0)
+        # 各厂商默认 Netmiko 驱动
+        self.assertEqual(vendors.netmiko_types("h3c_comware")[0], "hp_comware")
+        self.assertEqual(vendors.netmiko_types("cisco_ios")[0], "cisco_ios")
+        self.assertEqual(vendors.netmiko_types("ruijie_os")[0], "ruijie_os")
+        self.assertTrue(vendors.netmiko_types("sangfor"))
+
+    def test_h3c_parsers(self):
+        ver = nw.parse_version(
+            "H3C Comware Software, Version 7.1.070, Release 6338P02\n"
+            "Copyright (c) 2004-2023 New H3C Technologies Co., Ltd.\n"
+            "H3C S5130S-28P-EI uptime is 0 weeks, 2 days, 1 hour, 20 minutes\n", "h3c_comware")
+        self.assertEqual(ver["model"], "S5130S-28P-EI")
+        self.assertEqual(ver["os_version"], "7.1.070")
+        self.assertEqual(ver["software_version"], "Release 6338P02")
+        self.assertEqual(ver["patch"], "6338P02")
+        self.assertEqual(ver["uptime_days"], 2.1)
+        cpu = nw.parse_cpu("Slot 1 CPU 0 CPU usage:\n  4% in last 5 seconds\n  5% in last 1 minute\n  5% in last 5 minutes\n", "h3c_comware")
+        self.assertEqual(cpu["current_percent"], 4)
+        self.assertEqual(cpu["five_min_percent"], 5)
+        mem = nw.parse_memory(
+            "Memory statistics are measured in KB:\nSlot 1:\n"
+            "         Total    Used    Free    Shared   Buffers  Cached\n"
+            "         1000000  300000  700000  0        1000     10000\n", "h3c_comware")
+        self.assertEqual(mem["usage_percent"], 30.0)
+        intf = nw.parse_interfaces(
+            "Interface            Link Speed   Duplex Type PVID Description\n"
+            "GE1/0/1              UP   1G(a)   F(a)   A    1    uplink\n"
+            "GE1/0/2              DOWN auto    A      A    1\n"
+            "GE1/0/3              ADM  auto    A      A    1\n", "h3c_comware")
+        self.assertEqual(intf["summary"], {"total": 3, "up": 1, "down": 1, "admin_down": 1, "with_errors": 0})
+        self.assertTrue(intf["interfaces"][2]["admin_down"])
+        rt = nw.parse_routing("Summary Prefixes : 25\nProto total active added deleted freed\n"
+                              "DIRECT 11 11 11 0 0\nTotal 27 25 136 109 109\n", "h3c_comware")
+        self.assertEqual((rt["total"], rt["active"]), (27, 25))
+        rt2 = nw.parse_routing("Total routes: 12\nActive routes: 10\n", "h3c_comware")
+        self.assertEqual((rt2["total"], rt2["active"]), (12, 10))
+        ntp = nw.parse_ntp("Clock status: synchronized\nClock stratum: 3\nReference clock ID: 192.0.2.20\n", "h3c_comware")
+        self.assertTrue(ntp["synchronized"])
+        self.assertEqual(ntp["stratum"], 3)
+        self.assertEqual(ntp["reference"], "192.0.2.20")
+        cfg = nw.parse_config(
+            "sysname H3C-CORE\nstelnet server enable\ntelnet server enable\n"
+            "ntp-service unicast-server 192.0.2.20\ninfo-center loghost 192.0.2.30\n"
+            "snmp-agent\nsnmp-agent sys-info version v2c v3\nlocal-user netadmin class manage\n", "h3c_comware")
+        self.assertEqual(cfg["sysname"], "H3C-CORE")
+        self.assertTrue(cfg["ssh_enabled"])
+        self.assertTrue(cfg["telnet_enabled"])
+        self.assertEqual(cfg["ntp_servers"], ["192.0.2.20"])
+        self.assertEqual(cfg["loghosts"], ["192.0.2.30"])
+        self.assertEqual(cfg["snmp_versions"], ["v2c", "v3"])
+        self.assertEqual(cfg["local_user_count"], 1)
+
+    def test_cisco_parsers(self):
+        ver = nw.parse_version(
+            "Cisco IOS XE Software, Version 17.03.04\n"
+            "Cisco IOS Software [Amsterdam], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.3.4, RELEASE SOFTWARE (fc7)\n"
+            "cisco C9300-24T (X86) processor with 1234567K/6147K bytes of memory.\n"
+            "hq-cisco uptime is 2 weeks, 3 days, 4 hours, 5 minutes\n", "cisco_ios")
+        self.assertEqual(ver["model"], "C9300-24T")
+        self.assertEqual(ver["os_version"], "17.03.04")
+        self.assertEqual(ver["uptime_days"], 17.2)
+        cpu = nw.parse_cpu("CPU utilization for five seconds: 5%/0%; one minute: 4%; five minutes: 4%\n", "cisco_ios")
+        self.assertEqual((cpu["current_percent"], cpu["one_min_percent"], cpu["five_min_percent"]), (5, 4, 4))
+        mem = nw.parse_memory("Processor Pool Total: 1048576 Used: 524288 Free: 524288\n", "cisco_ios")
+        self.assertEqual(mem["usage_percent"], 50.0)
+        intf = nw.parse_interfaces(
+            "Interface              IP-Address      OK? Method Status                Protocol\n"
+            "GigabitEthernet1/0/1   192.0.2.4       YES manual up                    up\n"
+            "GigabitEthernet1/0/2   unassigned      YES unset  administratively down down\n"
+            "GigabitEthernet1/0/3   unassigned      YES unset  down                  down\n", "cisco_ios")
+        self.assertEqual(intf["summary"], {"total": 3, "up": 1, "down": 1, "admin_down": 1, "with_errors": 0})
+        self.assertEqual(intf["interfaces"][0]["name"], "GigabitEthernet1/0/1")
+        self.assertTrue(intf["interfaces"][1]["admin_down"])
+        rt = nw.parse_routing("Route Source Networks Subnets Overhead Memory (bytes)\n"
+                              "connected 3 0 0 432\nstatic 1 0 0 144\nTotal 4 1 0 576\n", "cisco_ios")
+        self.assertEqual((rt["total"], rt["active"]), (5, 5))
+        ntp = nw.parse_ntp("Clock is synchronized, stratum 3, reference is 192.0.2.20\n", "cisco_ios")
+        self.assertTrue(ntp["synchronized"])
+        self.assertEqual(ntp["stratum"], 3)
+        self.assertEqual(ntp["reference"], "192.0.2.20")
+        ntp_off = nw.parse_ntp("%NTP is not enabled.\n", "cisco_ios")
+        self.assertFalse(ntp_off["synchronized"])
+        self.assertFalse(ntp_off["enabled"])
+        cfg = nw.parse_config(
+            "!\nhostname HQ-CISCO\n!\nip ssh version 2\n!\nline vty 0 4\n transport input ssh\n!\n"
+            "ntp server 192.0.2.20\nlogging host 192.0.2.30\nsnmp-server community public RO\n"
+            "snmp-server user monitor group RO v3\nusername netadmin privilege 15 secret 5 $1$abc\n", "cisco_ios")
+        self.assertEqual(cfg["sysname"], "HQ-CISCO")
+        self.assertTrue(cfg["ssh_enabled"])
+        self.assertFalse(cfg["telnet_enabled"])
+        self.assertEqual(cfg["ntp_servers"], ["192.0.2.20"])
+        self.assertEqual(cfg["loghosts"], ["192.0.2.30"])
+        self.assertTrue(cfg["snmp_configured"])
+        self.assertEqual(cfg["snmp_versions"], ["v2c", "v3"])
+        self.assertEqual(cfg["local_user_count"], 1)
+        cfg_telnet = nw.parse_config("hostname SW\nline vty 0 4\n transport input telnet ssh\n", "cisco_ios")
+        self.assertTrue(cfg_telnet["telnet_enabled"])
+        self.assertTrue(cfg_telnet["ssh_enabled"])
+
+    def test_ruijie_and_sangfor_parsers(self):
+        ver = nw.parse_version(
+            "System description      : Ruijie RG-S5750-48GT4XS-E Switch\n"
+            "System uptime           : 10 days, 2 hours, 3 minutes\n"
+            "System software version : RGOS 11.0(4)B12P1\n", "ruijie_os")
+        self.assertEqual(ver["model"], "RG-S5750-48GT4XS-E")
+        self.assertEqual(ver["os_version"], "11.0(4)B12P1")
+        self.assertEqual(ver["uptime_days"], 10.1)
+        ver_colon = nw.parse_version("System uptime : 00:00:05:06\n", "ruijie_os")
+        self.assertEqual(ver_colon["uptime_seconds"], 306)
+        intf = nw.parse_interfaces(
+            "Interface              IP-Address      OK? Method Status                Protocol\n"
+            "GigabitEthernet 0/1    192.0.2.5       YES manual up                    up\n"
+            "GigabitEthernet 0/2    unassigned      YES unset  administratively down down\n", "ruijie_os")
+        self.assertEqual(intf["interfaces"][0]["name"], "GigabitEthernet 0/1")
+        self.assertEqual(intf["summary"]["up"], 1)
+        self.assertEqual(intf["summary"]["admin_down"], 1)
+        cfg = nw.parse_config(
+            "hostname RJ-SW\nenable service ssh-server\nenable service telnet-server\n"
+            "ntp server 192.0.2.20\nlogging server 192.0.2.30\nsnmp-server community public RO\n"
+            "username netadmin password 0 xxx\n", "ruijie_os")
+        self.assertEqual(cfg["sysname"], "RJ-SW")
+        self.assertTrue(cfg["ssh_enabled"])
+        self.assertTrue(cfg["telnet_enabled"])
+        self.assertEqual(cfg["loghosts"], ["192.0.2.30"])
+        self.assertEqual(cfg["local_user_count"], 1)
+
+        sv = nw.parse_version("Sangfor NGAF Version: 8.0.85\nModel: AF-2000\nSystem uptime: 45 days, 3 hours, 20 minutes\n", "sangfor")
+        self.assertEqual(sv["model"], "AF-2000")
+        self.assertEqual(sv["os_version"], "8.0.85")
+        self.assertEqual(sv["uptime_days"], 45.1)
+        self.assertEqual(nw.parse_cpu("CPU usage: 23%\n", "sangfor")["current_percent"], 23)
+        self.assertEqual(nw.parse_memory("Memory usage: 41%\n", "sangfor")["usage_percent"], 41)
+        s_intf = nw.parse_interfaces("Interface      Status\neth0           up\neth1           down\n", "sangfor")
+        self.assertEqual(s_intf["summary"], {"total": 2, "up": 1, "down": 1, "admin_down": 0, "with_errors": 0})
+        s_cfg = nw.parse_config(
+            "hostname SF-AF\nssh server enable\nntp server 192.0.2.20\nlogging host 192.0.2.30\n"
+            "snmp-server community public RO\nusername netadmin privilege 15 secret 5 $1$xyz\n", "sangfor")
+        self.assertTrue(s_cfg["ssh_enabled"])
+        self.assertEqual(s_cfg["ntp_servers"], ["192.0.2.20"])
+        self.assertEqual(s_cfg["local_user_count"], 1)
+
+    def test_network_rules_per_vendor(self):
+        intf_cisco = nw.parse_interfaces(
+            "Interface              IP-Address      OK? Method Status                Protocol\n"
+            "GigabitEthernet1/0/2   unassigned      YES unset  administratively down down\n", "cisco_ios")
+        metrics = {
+            "version": {"uptime_seconds": 120, "uptime_text": "2 minutes"},
+            "cpu": {"current_percent": 85, "five_min_percent": 85},
+            "memory": {"usage_percent": 95},
+            "interface_info": intf_cisco,
+            "routing": {"total": 10, "active": 0},
+            "ntp": {"synchronized": False, "status": "unsynchronized", "enabled": True},
+            "config_basic": {"ssh_enabled": True, "telnet_enabled": True, "ntp_servers": [], "loghosts": []},
+        }
+        for os_name, prefix, iface in (
+            ("huawei_vrp", "huawei", "GigabitEthernet1/0/2"),
+            ("h3c_comware", "h3c", "GigabitEthernet1/0/2"),
+            ("cisco_ios", "cisco", "GigabitEthernet1/0/2"),
+            ("ruijie_os", "ruijie", "GigabitEthernet1/0/2"),
+            ("sangfor", "sangfor", "GigabitEthernet1/0/2"),
+        ):
+            dev = _dev(id="sw1", name="交换机", os=os_name, role="switch", monitored_interfaces=[iface, "GE9/9/9"])
+            ids = {f.rule_id: f.severity for f in check_network(dev, metrics, TH)}
+            self.assertEqual(ids[f"{prefix}.cpu.warn"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.memory.high"], "critical", os_name)
+            self.assertEqual(ids[f"{prefix}.uptime.recent_reboot"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.interface.{iface}.down"], "critical", os_name)
+            self.assertEqual(ids[f"{prefix}.interface.GE9/9/9.missing"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.routing.empty"], "critical", os_name)
+            self.assertEqual(ids[f"{prefix}.ntp.unsynced"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.config.telnet"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.config.ntp"], "warning", os_name)
+            self.assertEqual(ids[f"{prefix}.config.loghost"], "warning", os_name)
+        # 阈值可按厂商覆盖
+        custom = {**TH, "cisco": {**TH["cisco"], "cpu_warning": 95, "cpu_critical": 99}}
+        dev_c = _dev(id="sw1", name="交换机", os="cisco_ios", role="switch")
+        ids_c = {f.rule_id for f in check_network(dev_c, metrics, custom)}
+        self.assertNotIn("cisco.cpu.warn", ids_c)
+
+    def test_readonly_guard_clean_config_and_redaction(self):
+        for ok_cmd in ("display version", "display current-configuration", "show running-config", "show ip interface brief",
+                       "screen-length 0 temporary", "screen-length disable", "terminal length 0"):
+            _check_network_command(ok_cmd)
+        for bad in ("configure terminal", "system-view", "reboot", "reload", "write memory", "delete flash:/x", "undo shutdown"):
+            with self.assertRaises(CommandFailed):
+                _check_network_command(bad)
+        raw_cfg = ("HQ-CISCO#show running-config\nBuilding configuration...\n\n"
+                   "Current configuration : 1234 bytes\n!\n! Last configuration change at 10:00:00 UTC Mon Jan 1 2026\n"
+                   "!\nhostname HQ-CISCO\n!\nline vty 0 4\n transport input ssh\n!\nend\nHQ-CISCO#")
+        cleaned = clean_config_output(raw_cfg)
+        self.assertIn("hostname HQ-CISCO", cleaned)
+        self.assertIn("transport input ssh", cleaned)
+        self.assertNotIn("show running-config", cleaned)
+        self.assertNotIn("Building configuration", cleaned)
+        self.assertNotIn("Last configuration change", cleaned)
+        self.assertNotIn("HQ-CISCO#", cleaned)
+        old = "hostname HQ-CISCO\n!\nend\n"
+        new = ("hostname HQ-CISCO\n!\nsnmp-server community public RO\nusername admin privilege 15 secret 5 $1$plain\n"
+               "enable secret 5 $1$hidden\nlogging host 192.0.2.30\n!\nend\n")
+        diff, stats = make_redacted_diff(old, new)
+        self.assertGreaterEqual(stats["added_lines"], 4)
+        self.assertNotIn("public RO", diff)
+        self.assertNotIn("$1$plain", diff)
+        self.assertNotIn("$1$hidden", diff)
+        self.assertIn("logging host 192.0.2.30", diff)
+        self.assertIn("敏感配置行已脱敏", diff)
+
+    def test_collect_network_with_fake_connection(self):
+        class FakeConn:
+            def __init__(self, outputs):
+                self.outputs = outputs
+                self.commands = []
+
+            def send(self, command, timeout=None):
+                self.commands.append(command)
+                out = self.outputs.get(command)
+                if out is None:
+                    raise CommandFailed("命令执行失败: " + command)
+                return out
+
+        # 深信服：第一条接口命令不被支持时自动尝试下一条
+        outputs = {
+            "show version": "Sangfor NGAF Version: 8.0.85\nModel: AF-2000\nSystem uptime: 45 days, 3 hours, 20 minutes\n",
+            "show cpu": "CPU usage: 23%\n",
+            "show memory": "Memory usage: 41%\n",
+            "show interface brief": "% Invalid input detected at '^' marker.\n",
+            "show ip interface brief": "Interface IP-Address OK? Method Status Protocol\neth0 192.0.2.6 YES manual up up\n",
+            "show ip route summary": "Total routes: 3\n",
+            "show ntp status": "Clock is synchronized, stratum 2, reference is 192.0.2.20\n",
+            "show running-config": "hostname SF-AF\nssh server enable\nntp server 192.0.2.20\nlogging host 192.0.2.30\n",
+        }
+        dev = _dev(id="sf1", name="深信服防火墙", os="sangfor", role="firewall", host="192.0.2.6")
+        conn = FakeConn(outputs)
+        metrics, raw, errors = nw.collect_network(dev, conn, {"command_timeout": 5, "config_timeout": 10})
+        self.assertEqual(errors, [])
+        self.assertIn("show ip interface brief", conn.commands)
+        self.assertEqual(metrics["version"]["model"], "AF-2000")
+        self.assertEqual(metrics["cpu"]["current_percent"], 23)
+        self.assertEqual(metrics["memory"]["usage_percent"], 41)
+        self.assertEqual(metrics["interface_info"]["summary"]["up"], 1)
+        self.assertEqual(metrics["config_basic"]["sysname"], "SF-AF")
+        self.assertFalse(raw["config"].startswith("__ERROR__"))
+        # 思科：所有命令均不支持时记录错误但流程不抛异常
+        conn2 = FakeConn({})
+        dev2 = _dev(id="cs1", name="思科交换机", os="cisco_ios", role="switch")
+        metrics2, raw2, errors2 = nw.collect_network(dev2, conn2, {"command_timeout": 5, "config_timeout": 10})
+        self.assertTrue(errors2)
+        self.assertTrue(raw2["config"].startswith("__ERROR__"))
+        self.assertEqual(metrics2["interface_info"]["interfaces"], [])
+
+
 class ZabbixDbTests(unittest.TestCase):
     def test_whitelist_query_and_parse(self):
         from netinspect.zabbix import build_zabbix_db_query, parse_zabbix_db_output
@@ -334,7 +612,7 @@ class HistoryAndReportTests(unittest.TestCase):
             self.assertIn("网络自动化巡检报告", html)
             self.assertIn("测试Linux", html)
             self.assertIn("网络设备/服务器 · 只读巡检 —— by: K1nga7", html)
-            self.assertIn("v0.3.3", html)
+            self.assertIn("v0.3.4", html)
             self.assertNotIn("OpenVPN", html)
             self.assertTrue(Path(paths["csv"]).is_file())
             self.assertTrue(Path(paths["json"]).is_file())
@@ -944,10 +1222,10 @@ class BrandingAndVersionTests(unittest.TestCase):
         import netinspect
         from netinspect import gui, gui_forms, gui_tabs, report, rules
 
-        self.assertEqual(netinspect.__version__, "0.3.3")
+        self.assertEqual(netinspect.__version__, "0.3.4")
         self.assertEqual(netinspect.TAGLINE, "网络设备/服务器 · 只读巡检 —— by: K1nga7")
         pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.3"', pyproject)
+        self.assertIn('version = "0.3.4"', pyproject)
         # 图形界面与规则模块不再出现 VPN 专门提示 / “自动读取 SecureCRT” 文案
         for mod in (gui, gui_forms, gui_tabs, rules, report):
             src = Path(mod.__file__).read_text(encoding="utf-8")

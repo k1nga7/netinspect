@@ -18,10 +18,40 @@ linux:
   cert_warning_days: 30
   cert_critical_days: 7
 
+# 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服）
+# 各厂商默认共用 huawei 段；也可在下方按厂商前缀（h3c / cisco / ruijie / sangfor）单独覆盖
 huawei:
   cpu_warning: 80
   cpu_critical: 90
   memory_warning: 80
   memory_critical: 90
   # 设备 uptime 小于该分钟数时提示“近期重启”
+  reboot_recent_minutes: 10
+
+h3c:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+cisco:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+ruijie:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+sangfor:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
   reboot_recent_minutes: 10

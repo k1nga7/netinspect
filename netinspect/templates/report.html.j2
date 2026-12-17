@@ -184,7 +184,7 @@
         <tr>
           <td><a href="#target-{{ t.id }}" style="color:var(--primary);text-decoration:none;font-weight:600">{{ t.name }}</a></td>
           <td>{{ t.region }}</td>
-          <td>{{ 'Linux 服务器' if t.os == 'linux' else ('华为防火墙' if t.role == 'firewall' else '华为交换机') }}<div class="muted small">{{ t.model }}</div></td>
+          <td>{{ os_meta.get(t.os, t.os) }}{% if t.os != 'linux' %}{% if t.role == 'firewall' %} 防火墙{% elif t.role == 'switch' %} 交换机{% elif t.role == 'router' %} 路由器{% endif %}{% endif %}<div class="muted small">{{ t.model }}</div></td>
           <td class="mono">{{ t.host }}:{{ t.port }}</td>
           <td><span class="badge {{ t.status }}">{{ t.status_label }}</span></td>
           <td>{{ "%.1f"|format(t.duration_sec) }}s</td>
@@ -207,7 +207,7 @@
       <span class="caret">▶</span>
       <span class="tname">{{ t.name }}</span>
       <span class="badge gray">{{ t.region }}</span>
-      <span class="badge gray">{{ t.model or ('Ubuntu 24.04' if t.os == 'linux' else 'Huawei') }}</span>
+      <span class="badge gray">{{ t.model or os_meta.get(t.os, '网络设备') }}</span>
       <span class="mono muted">{{ t.username }}@{{ t.host }}:{{ t.port }}</span>
       <span class="badge {{ t.status }}">{{ t.status_label }}</span>
       {% for s in ['critical','warning','info'] %}

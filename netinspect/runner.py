@@ -10,30 +10,46 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import ConfigError, Device, Inventory, load_thresholds
-from .connectors import AuthFailed, ConnectFailed, HuaweiConnection, LinuxConnection
-from .collectors.huawei import collect_huawei
+from .connectors import AuthFailed, ConnectFailed, LinuxConnection, NetworkConnection
 from .collectors.linux import collect_linux
+from .collectors.network import collect_network
 from .history import HistoryStore, config_sha256, make_redacted_diff, normalize_config
 from .models import Finding, RunResult, TargetResult
-from .rules import check_huawei, check_linux, connection_finding
+from .rules import check_linux, check_network, connection_finding
 from .secrets import SecretError, SecretResolver
+from .vendors import is_network_os, rule_prefix
+
+# 配置回显命令（多厂商只读命令）：取命令行走之后的内容作为配置正文
+_CONFIG_ECHO_RE = re.compile(r"(?:display\s+current-configuration|show\s+running-config|show\s+configuration|show\s+running)", re.I)
+_CONFIG_VOLATILE_RES = (
+    re.compile(r"^Building configuration\.\.\.$", re.I),
+    re.compile(r"^Current configuration\s*:\s*\d+\s*bytes", re.I),
+    re.compile(r"^!\s*Last configuration change", re.I),
+    re.compile(r"^!\s*NVRAM config last updated", re.I),
+    re.compile(r"^!\s*No configuration change since last restart", re.I),
+)
 
 
 def clean_config_output(text: str) -> str:
-    """去掉 Netmiko 回显的命令行、尾部提示符和分页提示。"""
+    """去掉 Netmiko 回显的命令行、尾部提示符、分页提示以及各厂商的易变时间戳行。"""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    start_idx = 0
+    for idx, line in enumerate(lines):
+        if _CONFIG_ECHO_RE.search(line):
+            start_idx = idx + 1
+            break
     out: list[str] = []
-    started = False
-    for line in lines:
+    for line in lines[start_idx:]:
         s = line.strip()
-        if not started:
-            if s.startswith("display current-configuration"):
-                started = True
-            continue
         if re.fullmatch(r"[<\[][^<>\[\]]+[>\]]", s):
             continue
         if "---- More ----" in line or re.fullmatch(r"\s*----\s*More\s*----\s*", s):
+            continue
+        if any(rx.match(s) for rx in _CONFIG_VOLATILE_RES):
+            continue
+        # 某些驱动会把结尾提示符（如 HQ-SW# / HQ-SW>）带到最后一行
+        if re.fullmatch(r"[A-Za-z0-9_.-]+[#>]\s*", s):
             continue
         out.append(line)
     return normalize_config("\n".join(out))
@@ -115,10 +131,10 @@ def _collect_one(device: Device, password: str, settings: dict[str, Any], thresh
             metrics, raw, errors = collect_linux(device, conn, settings)
             findings = check_linux(device, metrics, thresholds)
         else:
-            conn = HuaweiConnection(device, password, timeout)
+            conn = NetworkConnection(device, password, timeout)
             conn.connect()
-            metrics, raw, errors = collect_huawei(device, conn, settings)
-            findings = check_huawei(device, metrics, thresholds)
+            metrics, raw, errors = collect_network(device, conn, settings)
+            findings = check_network(device, metrics, thresholds)
         result.metrics = metrics
         result.raw = raw
         # 以设备实际回报的型号/操作系统为准（清单中的 model 仅作默认值）
@@ -263,7 +279,7 @@ def run_inspection(
         if use_history:
             history = HistoryStore(inventory.data_dir() / "history.db")
         for tr in result.targets:
-            if tr.os != "huawei_vrp":
+            if not is_network_os(tr.os):
                 continue
             raw_cfg = tr.raw.get("config", "")
             if not raw_cfg or raw_cfg.startswith("__ERROR__"):
@@ -289,7 +305,7 @@ def run_inspection(
                         snap["diff"] = diff_text
                         snap["stats"] = stats
                         tr.findings.append(Finding(
-                            rule_id="huawei.config.changed", severity="warning", target_id=tr.id,
+                            rule_id=f"{rule_prefix(tr.os)}.config.changed", severity="warning", target_id=tr.id,
                             target_name=tr.name, region=tr.region, category="config",
                             title="设备配置与上次巡检相比发生变化",
                             detail=f"新增 {stats['added_lines']} 行，删除 {stats['removed_lines']} 行（敏感行已脱敏，完整差异见报告）",

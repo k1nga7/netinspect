@@ -1,13 +1,16 @@
-"""连接器：Linux (Paramiko) 与华为 VRP 设备 (Netmiko)。只执行只读命令。"""
+"""连接器：Linux (Paramiko) 与多厂商网络设备 (Netmiko)。只执行只读命令。"""
 from __future__ import annotations
 
 import socket
 from typing import Any
 
 from .config import Device
+from .vendors import netmiko_types
 
-# 允许的只读命令前缀（防止误发配置类命令）
-_ALLOWED_NETWORK_PREFIXES = ("display ", "screen-length ")
+# 允许的只读命令前缀（防止误发配置类命令）：
+# - 华为 VRP / 华三 Comware：display ...、screen-length ...
+# - 思科 IOS / 锐捷 RGOS / 深信服：show ...、terminal length ...
+_ALLOWED_NETWORK_PREFIXES = ("display ", "screen-length ", "show ", "terminal length ", "terminal width ")
 _ALLOWED_LINUX_PREFIXES = ("LC_ALL=C", "cat ", "printf ", "echo ", "awk ", "grep ", "head ",
                            "tail ", "ip ", "ss ", "df ", "vmstat ", "nproc", "hostname",
                            "uname", "uptime", "timedatectl", "systemctl", "journalctl",
@@ -31,7 +34,7 @@ class CommandFailed(Exception):
 
 def _check_network_command(command: str) -> None:
     if not command.startswith(_ALLOWED_NETWORK_PREFIXES):
-        raise CommandFailed(f"拒绝执行非只读/非 display 命令: {command}")
+        raise CommandFailed(f"拒绝执行非只读/非 show/display 命令: {command}")
 
 
 class LinuxConnection:
@@ -88,48 +91,72 @@ class LinuxConnection:
             self.client = None
 
 
-class HuaweiConnection:
+# 各厂商关闭分屏的只读命令（按顺序尝试，成功一条即停止）
+_PAGING_COMMANDS: dict[str, tuple[str, ...]] = {
+    "huawei_vrp": ("screen-length 0 temporary",),
+    "h3c_comware": ("screen-length disable", "screen-length 0 temporary"),
+    "cisco_ios": ("terminal length 0",),
+    "ruijie_os": ("terminal length 0",),
+    "sangfor": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+}
+
+
+class NetworkConnection:
+    """多厂商网络设备 SSH 连接（Netmiko），按设备类型自动选择驱动并兼容回退。"""
+
     def __init__(self, device: Device, password: str, timeout: int = 15) -> None:
         self.device = device
         self.password = password
         self.timeout = timeout
         self.conn: Any = None
+        self.device_type: str = ""
 
     def connect(self) -> None:
         try:
             from netmiko import ConnectHandler, NetmikoAuthenticationException, NetmikoTimeoutException
         except Exception as exc:  # noqa: BLE001
             raise ConnectFailed(f"netmiko 未安装: {exc}") from exc
-        params = dict(
-            device_type="huawei",
-            host=self.device.host,
-            port=self.device.port,
-            username=self.device.username,
-            password=self.password,
-            timeout=self.timeout,
-            conn_timeout=self.timeout,
-            auth_timeout=self.timeout,
-            banner_timeout=self.timeout,
-            session_timeout=self.timeout * 6,
-            fast_cli=False,
-        )
-        try:
-            self.conn = ConnectHandler(**params)
-        except NetmikoAuthenticationException as exc:
-            raise AuthFailed("SSH 认证失败（用户名或密码错误）") from exc
-        except NetmikoTimeoutException as exc:
-            raise ConnectFailed(f"连接超时或不可达（{self.device.host}:{self.device.port}）") from exc
-        except Exception as exc:  # noqa: BLE001
-            msg = str(exc)
-            if "authentication" in msg.lower() or "auth" in msg.lower():
-                raise AuthFailed(f"SSH 认证失败: {msg}") from exc
-            raise ConnectFailed(f"SSH 连接失败: {msg}") from exc
-        # 关闭分屏，部分版本登录时已自动下发，失败也没关系
-        try:
-            self.conn.send_command("screen-length 0 temporary", read_timeout=10)
-        except Exception:  # noqa: BLE001
-            pass
-        # 华为设备提示符常见 <sysname> / [sysname]，设置为不依赖固定提示符的宽松模式
+        candidates = netmiko_types(self.device.os) or ("cisco_ios",)
+        last_error = ""
+        for device_type in candidates:
+            params = dict(
+                device_type=device_type,
+                host=self.device.host,
+                port=self.device.port,
+                username=self.device.username,
+                password=self.password,
+                timeout=self.timeout,
+                conn_timeout=self.timeout,
+                auth_timeout=self.timeout,
+                banner_timeout=self.timeout,
+                session_timeout=self.timeout * 6,
+                fast_cli=False,
+            )
+            try:
+                self.conn = ConnectHandler(**params)
+                self.device_type = device_type
+                break
+            except NetmikoAuthenticationException as exc:
+                raise AuthFailed("SSH 认证失败（用户名或密码错误）") from exc
+            except NetmikoTimeoutException as exc:
+                last_error = f"连接超时或不可达（{self.device.host}:{self.device.port}）"
+                self.conn = None
+            except Exception as exc:  # noqa: BLE001
+                msg = str(exc)
+                if "authentication" in msg.lower() or "auth" in msg.lower():
+                    raise AuthFailed(f"SSH 认证失败: {msg}") from exc
+                last_error = f"SSH 连接失败: {msg}"
+                self.conn = None
+        if self.conn is None:
+            raise ConnectFailed(last_error or f"SSH 连接失败（{self.device.host}:{self.device.port}）")
+        # 关闭分屏，部分驱动登录时已自动下发；兼容各类厂商命令，失败也不影响后续采集
+        for paging_cmd in _PAGING_COMMANDS.get(self.device.os, ("screen-length 0 temporary", "terminal length 0")):
+            try:
+                self.conn.send_command(paging_cmd, read_timeout=10)
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        # 设备提示符各不相同（<sysname>、[sysname]、hostname#、hostname> 等），设置基础提示符
         try:
             self.conn.set_base_prompt()
         except Exception:  # noqa: BLE001
@@ -157,3 +184,7 @@ class HuaweiConnection:
             except Exception:  # noqa: BLE001
                 pass
             self.conn = None
+
+
+# 兼容旧代码/外部引用名称（华为与多厂商共用同一连接器实现）
+HuaweiConnection = NetworkConnection

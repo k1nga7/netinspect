@@ -10,11 +10,18 @@ from typing import Any
 import yaml
 
 from .overlay import load_overlay, local_path, merge_devices, merge_regions, merge_suppressions
+from .vendors import SUPPORTED_OS, default_vendor, normalize_os
 
 
 class ConfigError(Exception):
     """配置错误（缺少字段、格式错误等）。"""
 
+
+_NETWORK_THRESHOLDS: dict[str, Any] = {
+    "cpu_warning": 80, "cpu_critical": 90,
+    "memory_warning": 80, "memory_critical": 90,
+    "reboot_recent_minutes": 10,
+}
 
 DEFAULT_THRESHOLDS: dict[str, Any] = {
     "linux": {
@@ -27,11 +34,11 @@ DEFAULT_THRESHOLDS: dict[str, Any] = {
         "failed_ssh_logins_warning": 20, "failed_ssh_logins_critical": 100,
         "cert_warning_days": 30, "cert_critical_days": 7,
     },
-    "huawei": {
-        "cpu_warning": 80, "cpu_critical": 90,
-        "memory_warning": 80, "memory_critical": 90,
-        "reboot_recent_minutes": 10,
-    },
+    "huawei": dict(_NETWORK_THRESHOLDS),
+    "h3c": dict(_NETWORK_THRESHOLDS),
+    "cisco": dict(_NETWORK_THRESHOLDS),
+    "ruijie": dict(_NETWORK_THRESHOLDS),
+    "sangfor": dict(_NETWORK_THRESHOLDS),
 }
 
 
@@ -64,7 +71,7 @@ class Device:
     id: str
     name: str
     region: str
-    os: str  # linux | huawei_vrp
+    os: str  # linux | huawei_vrp | h3c_comware | cisco_ios | ruijie_os | sangfor
     role: str = "server"
     vendor: str = ""
     model: str = ""
@@ -90,9 +97,12 @@ class Device:
         missing = [k for k in ("id", "name", "region", "os", "host") if not raw.get(k)]
         if missing:
             raise ConfigError(f"devices[{idx}] 缺少字段: {', '.join(missing)}")
-        os_name = str(raw["os"]).lower()
-        if os_name not in ("linux", "huawei_vrp"):
-            raise ConfigError(f"设备 {raw['id']}: os 仅支持 linux / huawei_vrp，当前为 {os_name}")
+        os_name = normalize_os(raw["os"])
+        if os_name not in SUPPORTED_OS:
+            raise ConfigError(
+                f"设备 {raw['id']}: os 仅支持 {' / '.join(SUPPORTED_OS)}（兼容别名 h3c / cisco / ruijie / hp_comware 等），"
+                f"当前为 {raw['os']}"
+            )
         device_id = str(raw["id"]).strip()
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", device_id):
             raise ConfigError(f"设备 id 不合法（只能小写字母/数字/-/_）: {device_id}")
@@ -103,7 +113,7 @@ class Device:
             region=str(raw["region"]).upper(),
             os=os_name,
             role=str(raw.get("role", "server")),
-            vendor=str(raw.get("vendor", "huawei" if os_name == "huawei_vrp" else "")),
+            vendor=str(raw.get("vendor") or default_vendor(os_name)),
             model=str(raw.get("model", "")),
             host=str(raw["host"]),
             port=int(raw.get("port", 22)),

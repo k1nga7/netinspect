@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from .credstore import encrypt_secret
 from .overlay import normalize_device, validate_device, validate_region
+from .vendors import SUPPORTED_OS, VENDOR_META
 
 KNOWN_RULES = [
     "*",
@@ -18,13 +19,19 @@ KNOWN_RULES = [
     "linux.docker.exited", "linux.ssh.empty_password", "linux.ssh.root_password_login",
     "linux.ssh.password_auth", "linux.account.uid0", "linux.account.empty_password",
     "linux.ssh.bruteforce", "linux.network.no_up_interface", "linux.network.no_default_route",
-    "linux.network.no_dns", "linux.cert.*", "huawei.cpu.high", "huawei.cpu.warn",
-    "huawei.memory.high", "huawei.memory.warn", "huawei.uptime.recent_reboot",
-    "huawei.interface.*", "huawei.interfaces.errors", "huawei.routing.empty",
-    "huawei.ntp.unsynced", "huawei.config.telnet", "huawei.config.ssh",
-    "huawei.config.ntp", "huawei.config.loghost", "huawei.config.changed",
-    "collect.partial", "connection.*",
+    "linux.network.no_dns", "linux.cert.*",
 ]
+for _meta in VENDOR_META.values():
+    _prefix = str(_meta.get("rule_prefix") or "")
+    if _prefix and _prefix != "linux":
+        KNOWN_RULES += [
+            f"{_prefix}.cpu.high", f"{_prefix}.cpu.warn",
+            f"{_prefix}.memory.high", f"{_prefix}.memory.warn", f"{_prefix}.uptime.recent_reboot",
+            f"{_prefix}.interface.*", f"{_prefix}.interfaces.errors", f"{_prefix}.routing.empty",
+            f"{_prefix}.ntp.unsynced", f"{_prefix}.config.telnet", f"{_prefix}.config.ssh",
+            f"{_prefix}.config.ntp", f"{_prefix}.config.loghost", f"{_prefix}.config.changed",
+        ]
+KNOWN_RULES += ["collect.partial", "connection.*"]
 
 
 class DeviceDialog(tk.Toplevel):
@@ -63,8 +70,8 @@ class DeviceDialog(tk.Toplevel):
             ("id", "设备 ID *", "entry"),
             ("name", "名称 *", "entry"),
             ("region", "区域 *", "combo", region_values),
-            ("os", "类型 *", "combo", ["linux", "huawei_vrp"]),
-            ("role", "角色", "combo", ["server", "firewall", "switch"]),
+            ("os", "类型（os）*", "combo", list(SUPPORTED_OS)),
+            ("role", "角色", "combo", ["server", "firewall", "switch", "router"]),
             ("host", "地址 *", "entry"),
             ("port", "SSH 端口", "entry"),
             ("username", "用户名", "entry"),
@@ -119,8 +126,9 @@ class DeviceDialog(tk.Toplevel):
         tk.Checkbutton(opts, text="检查 Docker", variable=self.docker_var, bg="#ffffff",
                        activebackground="#ffffff").pack(side="left", padx=(16, 0))
 
-        tip = tk.Label(body, text="带 * 为必填。密码仅以加密形式保存在本机配置文件，不会写入报告或日志；会话文件可选，支持 Xshell / MobaXterm / SecureCRT。",
-                       bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8))
+        tip = tk.Label(body, text="带 * 为必填。类型 os：linux、huawei_vrp、h3c_comware、cisco_ios、ruijie_os、sangfor。\n"
+                                  "密码仅以加密形式保存在本机配置文件，不会写入报告或日志；会话文件可选，支持 Xshell / MobaXterm / SecureCRT。",
+                       bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), justify="left")
         tip.grid(row=(row_index + 1) // 2 + 2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         btns = tk.Frame(body, bg="#ffffff")

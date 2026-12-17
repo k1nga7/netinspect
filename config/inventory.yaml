@@ -84,6 +84,64 @@ devices:
     monitored_interfaces: []
     tags: [hq, network, switch]
 
+  # ===== 多厂商网络设备示例：os 取值说明 =====
+  #   huawei_vrp  = 华为 VRP（USG / S 系列交换机等）
+  #   h3c_comware = 华三 H3C Comware（也可写 h3c / hp_comware）
+  #   cisco_ios   = 思科 Cisco IOS / IOS-XE（也可写 cisco）
+  #   ruijie_os   = 锐捷 RGOS（也可写 ruijie）
+  #   sangfor     = 深信服（AF / AC 等，也可写 深信服）
+  - id: hq-h3c-switch
+    name: 总部汇聚交换机-华三（示例）
+    region: HQ
+    os: h3c_comware
+    role: switch
+    vendor: h3c
+    model: S5130S-28P-EI
+    host: 192.0.2.3
+    port: 22
+    username: netadmin
+    monitored_interfaces: []
+    tags: [hq, network, switch, h3c]
+
+  - id: hq-cisco-switch
+    name: 总部接入交换机-思科（示例）
+    region: HQ
+    os: cisco_ios
+    role: switch
+    vendor: cisco
+    model: C9300-24T
+    host: 192.0.2.4
+    port: 22
+    username: netadmin
+    monitored_interfaces: []
+    tags: [hq, network, switch, cisco]
+
+  - id: hq-ruijie-switch
+    name: 总部接入交换机-锐捷（示例）
+    region: HQ
+    os: ruijie_os
+    role: switch
+    vendor: ruijie
+    model: RG-S5750-48GT4XS-E
+    host: 192.0.2.5
+    port: 22
+    username: netadmin
+    monitored_interfaces: []
+    tags: [hq, network, switch, ruijie]
+
+  - id: hq-sangfor-fw
+    name: 总部下一代防火墙-深信服（示例）
+    region: HQ
+    os: sangfor
+    role: firewall
+    vendor: sangfor
+    model: AF-2000
+    host: 192.0.2.6
+    port: 22
+    username: netadmin
+    monitored_interfaces: []
+    tags: [hq, network, firewall, sangfor]
+
   - id: hq-app
     name: 总部应用服务器（示例）
     region: HQ
