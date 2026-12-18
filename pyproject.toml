@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netinspect"
-version = "0.3.7"
+version = "0.3.8"
 description = "NetInspect — 网络设备/服务器只读巡检工具（多厂商网络设备 + Linux 服务器 + 监控汇总）"
 readme = "README.md"
 requires-python = ">=3.10"

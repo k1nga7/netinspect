@@ -1,6 +1,6 @@
 """NetInspect - 网络设备 / 服务器只读巡检工具（包名与命令仍为 netinspect）。"""
 
-__version__ = "0.3.7"
+__version__ = "0.3.8"
 TAGLINE = "网络设备/服务器 · 只读巡检 —— by: K1nga7"
 APP_NAME = "NetInspect"
 APP_TITLE = f"{APP_NAME} {__version__}"

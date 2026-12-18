@@ -773,7 +773,7 @@ class HistoryAndReportTests(unittest.TestCase):
             self.assertIn("网络自动化巡检报告", html)
             self.assertIn("测试Linux", html)
             self.assertIn("网络设备/服务器 · 只读巡检 —— by: K1nga7", html)
-            self.assertIn("v0.3.7", html)
+            self.assertIn("v0.3.8", html)
             self.assertNotIn("OpenVPN", html)
             self.assertTrue(Path(paths["csv"]).is_file())
             self.assertTrue(Path(paths["json"]).is_file())
@@ -1943,10 +1943,10 @@ class BrandingAndVersionTests(unittest.TestCase):
         import netinspect
         from netinspect import gui, gui_forms, gui_tabs, report, rules
 
-        self.assertEqual(netinspect.__version__, "0.3.7")
+        self.assertEqual(netinspect.__version__, "0.3.8")
         self.assertEqual(netinspect.TAGLINE, "网络设备/服务器 · 只读巡检 —— by: K1nga7")
         pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.7"', pyproject)
+        self.assertIn('version = "0.3.8"', pyproject)
         # 图形界面与规则模块不再出现 VPN 专门提示 / “自动读取 SecureCRT” 文案
         for mod in (gui, gui_forms, gui_tabs, rules, report):
             src = Path(mod.__file__).read_text(encoding="utf-8")
@@ -2007,19 +2007,19 @@ class BrandingAndVersionTests(unittest.TestCase):
                 return self._payload
 
         with patch("requests.get", return_value=FakeResp(200, {
-            "tag_name": "v0.3.8", "html_url": "https://github.com/k1nga7/netinspect/releases/tag/v0.3.8",
-            "name": "NetInspect 0.3.8", "published_at": "2026-12-18T00:00:00Z",
+            "tag_name": "v0.3.9", "html_url": "https://github.com/k1nga7/netinspect/releases/tag/v0.3.9",
+            "name": "NetInspect 0.3.9", "published_at": "2026-12-18T00:00:00Z",
         })) as mocked:
             res = check_latest_release()
         self.assertEqual(res["status"], "ok")
-        self.assertEqual(res["latest"], "0.3.8")
+        self.assertEqual(res["latest"], "0.3.9")
         self.assertEqual(res["current"], __version__)
         self.assertTrue(res["update_available"])
-        self.assertEqual(res["url"], "https://github.com/k1nga7/netinspect/releases/tag/v0.3.8")
+        self.assertEqual(res["url"], "https://github.com/k1nga7/netinspect/releases/tag/v0.3.9")
         self.assertEqual(mocked.call_args[0][0], GITHUB_LATEST_API)
         self.assertIn("timeout", mocked.call_args[1])
 
-        with patch("requests.get", return_value=FakeResp(200, {"tag_name": "v0.3.7", "html_url": "https://x"})):
+        with patch("requests.get", return_value=FakeResp(200, {"tag_name": "v0.3.8", "html_url": "https://x"})):
             res = check_latest_release()
         self.assertEqual(res["status"], "ok")
         self.assertFalse(res["update_available"])
@@ -2045,7 +2045,7 @@ class BrandingAndVersionTests(unittest.TestCase):
 
         root = Path(__file__).resolve().parent.parent
         self.assertEqual(netinspect.APP_NAME, "NetInspect")
-        self.assertEqual(netinspect.APP_TITLE, "NetInspect 0.3.7")
+        self.assertEqual(netinspect.APP_TITLE, "NetInspect 0.3.8")
         self.assertEqual(netinspect.APP_AUTHOR, "k1nga7")
         self.assertEqual(netinspect.GITHUB_USER_URL, "https://github.com/k1nga7")
         self.assertEqual(netinspect.GITHUB_REPO_URL, "https://github.com/k1nga7/netinspect")
@@ -2063,7 +2063,7 @@ class BrandingAndVersionTests(unittest.TestCase):
         self.assertEqual((w, h), (128, 128))
 
         text = gui_about.help_text()
-        self.assertIn("NetInspect 0.3.7 使用说明", text)
+        self.assertIn("NetInspect 0.3.8 使用说明", text)
         self.assertIn("关于与更新", text)
         self.assertIn(netinspect.GITHUB_REPO_URL, text)
         about_src = Path(gui_about.__file__).read_text(encoding="utf-8")
@@ -2083,16 +2083,16 @@ class BrandingAndVersionTests(unittest.TestCase):
         import build_exe
         import build_msi
 
-        self.assertEqual(build_exe.EXE_NAME, "NetInspect 0.3.7.exe")
-        self.assertEqual(build_exe.release_folder_name("x64"), "NetInspect-0.3.7-windows-x64")
-        self.assertEqual(build_exe.release_zip_name("x86"), "NetInspect-0.3.7-windows-x86-portable.zip")
-        self.assertEqual(build_exe.release_zip_name("x64"), "NetInspect-0.3.7-windows-x64-portable.zip")
-        self.assertEqual(build_msi.EXE_NAME, "NetInspect 0.3.7.exe")
-        self.assertEqual(build_msi.APP_TITLE, "NetInspect 0.3.7")
+        self.assertEqual(build_exe.EXE_NAME, "NetInspect 0.3.8.exe")
+        self.assertEqual(build_exe.release_folder_name("x64"), "NetInspect-0.3.8-windows-x64")
+        self.assertEqual(build_exe.release_zip_name("x86"), "NetInspect-0.3.8-windows-x86-portable.zip")
+        self.assertEqual(build_exe.release_zip_name("x64"), "NetInspect-0.3.8-windows-x64-portable.zip")
+        self.assertEqual(build_msi.EXE_NAME, "NetInspect 0.3.8.exe")
+        self.assertEqual(build_msi.APP_TITLE, "NetInspect 0.3.8")
         self.assertEqual(build_msi.MANUFACTURER, "k1nga7")
-        self.assertEqual(build_msi.release_msi_name("x64"), "NetInspect-0.3.7-windows-x64.msi")
-        self.assertEqual(build_msi.release_msi_name("x86"), "NetInspect-0.3.7-windows-x86.msi")
-        self.assertEqual(build_msi.release_dir_name("x64"), "NetInspect-0.3.7-windows-x64")
+        self.assertEqual(build_msi.release_msi_name("x64"), "NetInspect-0.3.8-windows-x64.msi")
+        self.assertEqual(build_msi.release_msi_name("x86"), "NetInspect-0.3.8-windows-x86.msi")
+        self.assertEqual(build_msi.release_dir_name("x64"), "NetInspect-0.3.8-windows-x64")
 
         build_src = (root / "build_exe.py").read_text(encoding="utf-8")
         for token in ("--version-file", "CompanyName", "APP_AUTHOR", "github.png", "icon_128.png",
@@ -2104,9 +2104,9 @@ class BrandingAndVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = build_exe.write_version_file(Path(td) / "version_info.txt")
             text = p.read_text(encoding="utf-8")
-            self.assertIn("NetInspect 0.3.7", text)
+            self.assertIn("NetInspect 0.3.8", text)
             self.assertIn("'k1nga7'", text)
-            self.assertIn("filevers=(0, 3, 7, 0)", text)
+            self.assertIn("filevers=(0, 3, 8, 0)", text)
             self.assertIn("Copyright (C) 2026 k1nga7", text)
 
 

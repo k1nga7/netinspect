@@ -3,8 +3,8 @@
 
 用法（在项目目录下，先执行 build_exe.py 生成 onedir 便携目录）：
     python build_msi.py
-    python build_msi.py --dir dist/NetInspect-0.3.7-windows-x64
-    python build_msi.py --dir dist/NetInspect-0.3.7-windows-x86
+    python build_msi.py --dir dist/NetInspect-0.3.8-windows-x64
+    python build_msi.py --dir dist/NetInspect-0.3.8-windows-x86
 
 说明：
 - 使用 Python 3.12 标准库 msilib 直接生成 MSI（Python 3.13 起移除 msilib，
@@ -13,8 +13,8 @@
   UpgradeCode、安装目录均独立，可分别安装，互不覆盖）。
 - 安装包把 onedir 目录（NetInspect <版本>.exe + _internal/ 全部运行时文件）直接安装到本机，
   启动时无需解压到临时目录，启动速度与便携目录版一致（约 0.3~0.8 秒）。
-- 产品名/快捷方式：NetInspect 0.3.7（32 位为 NetInspect 0.3.7 (32 位)）；
-  安装位置：%LOCALAPPDATA%\\Programs\\NetInspect 0.3.7（32 位为 NetInspect 0.3.7 (x86)）；
+- 产品名/快捷方式：NetInspect 0.3.8（32 位为 NetInspect 0.3.8 (32 位)）；
+  安装位置：%LOCALAPPDATA%\\Programs\\NetInspect 0.3.8（32 位为 NetInspect 0.3.8 (x86)）；
   发行者/联系信息/版权均写入作者 k1nga7 与 GitHub 仓库链接。
 - 自动创建开始菜单与桌面快捷方式，可在“设置 -> 应用”或 msiexec /x 中卸载。
 - 仅打包程序文件，不包含源码、.env、本地覆盖层、data、reports 或任何凭据。
@@ -51,8 +51,8 @@ from netinspect import (  # noqa: E402
 
 MANUFACTURER = APP_AUTHOR  # 发行者/作者：k1nga7
 UPGRADE_BASE = "{8F3C2A71-6B4D-4E9A-9C2F-1A7D5E3B9C40}"
-APP_TITLE = f"{APP_NAME} {__version__}"  # 例如 NetInspect 0.3.7
-EXE_NAME = f"{APP_TITLE}.exe"            # 例如 NetInspect 0.3.7.exe
+APP_TITLE = f"{APP_NAME} {__version__}"  # 例如 NetInspect 0.3.8
+EXE_NAME = f"{APP_TITLE}.exe"            # 例如 NetInspect 0.3.8.exe
 RELEASE_PREFIX = APP_NAME                # 发布产物前缀 NetInspect
 _SHORT_OK = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'()-@^_`{}~")
 

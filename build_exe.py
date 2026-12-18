@@ -8,8 +8,8 @@
 产物（架构取决于运行本脚本的 Python，PyInstaller 不支持交叉编译）：
     dist/NetInspect-<版本>-windows-<x64|x86>/      解压即用的目录（NetInspect <版本>.exe + _internal/）
     dist/NetInspect-<版本>-windows-<x64|x86>-portable.zip
-例如 0.3.7：dist/NetInspect-0.3.7-windows-x64/（内含 NetInspect 0.3.7.exe）与
-dist/NetInspect-0.3.7-windows-x64-portable.zip。exe 文件属性中写入作者 k1nga7 / 产品名 NetInspect 0.3.7。
+例如 0.3.8：dist/NetInspect-0.3.8-windows-x64/（内含 NetInspect 0.3.8.exe）与
+dist/NetInspect-0.3.8-windows-x64-portable.zip。exe 文件属性中写入作者 k1nga7 / 产品名 NetInspect 0.3.8。
 
 为什么默认使用 onedir 目录版而不是 PyInstaller 单文件 onefile：
 - onefile 每次启动都要把几十 MB 的 Python 运行时、DLL、Crypto/OpenSSL、Tcl/Tk 等解压到
@@ -41,14 +41,14 @@ if str(ROOT) not in sys.path:
 try:
     from netinspect import APP_AUTHOR, APP_NAME, GITHUB_REPO_URL, TAGLINE, __version__ as APP_VERSION
 except Exception:  # noqa: BLE001
-    APP_VERSION = "0.3.7"
+    APP_VERSION = "0.3.8"
     APP_NAME = "NetInspect"
     APP_AUTHOR = "k1nga7"
     GITHUB_REPO_URL = "https://github.com/k1nga7/netinspect"
     TAGLINE = "网络设备/服务器 · 只读巡检 —— by: K1nga7"
 
-APP_TITLE = f"{APP_NAME} {APP_VERSION}"          # 例如 NetInspect 0.3.7
-EXE_NAME = f"{APP_TITLE}.exe"                    # 例如 NetInspect 0.3.7.exe
+APP_TITLE = f"{APP_NAME} {APP_VERSION}"          # 例如 NetInspect 0.3.8
+EXE_NAME = f"{APP_TITLE}.exe"                    # 例如 NetInspect 0.3.8.exe
 BUILD_NAME = "netinspect-gui"
 RELEASE_PREFIX = APP_NAME                        # 发布产物前缀 NetInspect
 ICON_FILE = ROOT / "assets" / "icon.ico"

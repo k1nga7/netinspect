@@ -1,4 +1,4 @@
-# NetInspect（netinspect）— 网络设备 / 服务器自动化巡检工具 (v0.3.7)
+# NetInspect（netinspect）— 网络设备 / 服务器自动化巡检工具 (v0.3.8)
 
 > 网络设备/服务器 · 只读巡检 —— by: K1nga7
 
@@ -24,19 +24,19 @@ NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行
 
 从 GitHub Releases 下载（64 位 Windows 10/11 推荐 x64，32 位 Windows 选 x86），**无需安装 Python、pip 或 `requirements.txt`**：
 
-- Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进程序目录（`NetInspect 0.3.7.exe` + `_internal/`）
+- Python 解释器（Python 3.12）、依赖库（`paramiko`、`netmiko`、`PyYAML`、`Jinja2`、`requests`、`pycryptodome`、`cryptography` 等）以及 Tcl/Tk 图形库均已打包进程序目录（`NetInspect 0.3.8.exe` + `_internal/`）
 - Windows 10/11 自带所需的系统运行库组件；32 位程序可在 64 位 Windows 上通过 WOW64 运行，但 64 位系统推荐使用 x64 版本
 - 首次运行会在程序同目录生成默认示例配置（`config/inventory.yaml`、`config/thresholds.yaml`、`config/assets.example.csv`，以及同目录的 `.env.example`），不会覆盖已有配置
 - **启动速度（自 v0.3.3 起优化）**：改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~0.8 秒**（旧单文件版实测约 30 秒）；刚解压/安装后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
 
-发布产物、安装目录、开始菜单/桌面快捷方式与 exe 文件名统一使用 **NetInspect + 版本号**（例如 `NetInspect 0.3.7`）；exe 文件属性、MSI 发行者/联系信息/版权与便携 zip 注释中均包含作者 **k1nga7** 与 GitHub 仓库地址。
+发布产物、安装目录、开始菜单/桌面快捷方式与 exe 文件名统一使用 **NetInspect + 版本号**（例如 `NetInspect 0.3.8`）；exe 文件属性、MSI 发行者/联系信息/版权与便携 zip 注释中均包含作者 **k1nga7** 与 GitHub 仓库地址。
 
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
-| `NetInspect-0.3.7-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `NetInspect 0.3.7.exe`（需保留同目录 `_internal` 文件夹） |
-| `NetInspect-0.3.7-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建 `NetInspect 0.3.7` 开始菜单/桌面快捷方式，启动最快） |
-| `NetInspect-0.3.7-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
-| `NetInspect-0.3.7-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
+| `NetInspect-0.3.8-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `NetInspect 0.3.8.exe`（需保留同目录 `_internal` 文件夹） |
+| `NetInspect-0.3.8-windows-x64.msi` | x64 | 当前用户安装包（无需管理员权限，创建 `NetInspect 0.3.8` 开始菜单/桌面快捷方式，启动最快） |
+| `NetInspect-0.3.8-windows-x86-portable.zip` | x86 | 32 位免安装便携版 |
+| `NetInspect-0.3.8-windows-x86.msi` | x86 | 32 位当前用户安装包（可与 x64 版并存） |
 | `SHA256SUMS.txt` | - | 以上文件的 SHA-256 校验值 |
 
 ### 1.2 源码运行 / 二次开发
@@ -61,10 +61,10 @@ python -m netinspect --version
 
 ### 2.1 方式 A：桌面图形界面（推荐）
 
-- 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「NetInspect 0.3.7」**（32 位为「NetInspect 0.3.7 (32 位)」）
+- 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「NetInspect 0.3.8」**（32 位为「NetInspect 0.3.8 (32 位)」）
 - 源码运行时：双击项目目录下的 `启动巡检工具.bat`，或执行 `python -m netinspect gui`
 
-窗口标题与界面顶部标题显示 `NetInspect 0.3.7`，顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`。
+窗口标题与界面顶部标题显示 `NetInspect 0.3.8`，顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`。
 
 界面包含五个标签页：
 
@@ -74,7 +74,7 @@ python -m netinspect --version
 | **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell 7 / MobaXterm / SecureCRT 后自动读取并导入；SecureCRT 从 `[SSH2] Port` 读取真实端口，按会话名称/路径关键字自动识别防火墙/交换机/路由器及厂商，服务器沿用默认类型；会话文件本身不保存厂商/操作系统，识别结果可在导入后编辑）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
 | **监控汇总** | 独立配置页，按子标签配置常用监控工具的只读对接：**Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD**；支持 Token / 用户名密码（本机加密保存）、TLS 校验开关、超时与状态接口路径；底部提供“测试当前子页”（后台线程，不阻塞界面）与“保存全部设置”（写入本地覆盖清单） |
 | **忽略项** | 新增/编辑/删除忽略规则（对象、规则 ID、详情匹配、原因）；命中项不计入异常统计，报告中列在“已忽略项” |
-| **关于** | 原“说明”页已合并进“关于”页，内部分为两个子页：**① 关于**（默认展示）：应用图标、`NetInspect 0.3.7` 名称与版本、软件简介、作者 **k1nga7**、GitHub 图标与仓库链接（可点击打开）、**检查更新**与在线更新状态；**② 帮助（说明）**：使用说明与安全约定。打开软件或切换到关于页时会自动在后台只读查询 GitHub Releases 最新版本，发现新版本时在界面提示并给出 GitHub 下载链接（不自动下载或安装） |
+| **关于** | 原“说明”页已合并进“关于”页，内部分为两个子页：**① 关于**（默认展示）：应用图标、`NetInspect 0.3.8` 名称与版本、软件简介、作者 **k1nga7**、GitHub 图标与仓库链接（可点击打开）、**检查更新**与在线更新状态；**② 帮助（说明）**：使用说明与安全约定。打开软件或切换到关于页时会自动在后台只读查询 GitHub Releases 最新版本，发现新版本时在界面提示并给出 GitHub 下载链接（不自动下载或安装） |
 
 **管理巡检区域对话框**：列出当前区域及各自资产台数，可输入区域代码新增，选中后删除空区域（区域下仍有资产时阻止删除并提示）。窗口支持自由拉伸，底部“删除选中区域 / 关闭”按钮与提示信息始终完整可见，支持回车快速添加。
 
@@ -336,13 +336,13 @@ netinspect/
     ├── latest.html           # 最近一次巡检报告（可直接浏览器打开）
     ├── latest_summary.json
     └── <巡检编号>/
-        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.7 与标语）
+        ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.8 与标语）
         ├── summary.json      # 完整结构化数据
         ├── findings.csv      # 异常清单（UTF-8 BOM，Excel 可直接打开）
         └── raw/<设备ID>/*.txt  # 原始命令输出（配置明文不入报告）
 ```
 
-HTML 报告包含：整体状态与统计卡片（页眉显示工具名称/版本 `NetInspect v0.3.7` 与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表、配置变更 diff、Zabbix 监控汇总（SNMP / Agent：主机可用性、当前问题、关键指标）、监控汇总（多工具：Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 的对象数、问题数与告警明细）。
+HTML 报告包含：整体状态与统计卡片（页眉显示工具名称/版本 `NetInspect v0.3.8` 与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表、配置变更 diff、Zabbix 监控汇总（SNMP / Agent：主机可用性、当前问题、关键指标）、监控汇总（多工具：Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 的对象数、问题数与告警明细）。
 
 ---
 
@@ -351,7 +351,7 @@ HTML 报告包含：整体状态与统计卡片（页眉显示工具名称/版�
 ```
 netinspect/
 ├── netinspect/
-│   ├── __init__.py           # 版本 0.3.7 / APP_NAME=NetInspect / APP_AUTHOR=k1nga7 / 链接常量 / TAGLINE
+│   ├── __init__.py           # 版本 0.3.8 / APP_NAME=NetInspect / APP_AUTHOR=k1nga7 / 链接常量 / TAGLINE
 │   ├── cli.py                # CLI 入口（run/list/check/history/diff/cleanup/gui）
 │   ├── gui.py                # 图形界面主窗口（巡检/动态区域/历史/清理/关于入口，懒加载监控汇总页）
 │   ├── gui_about.py          # “关于”标签页（关于 + 帮助（说明）；软件信息、作者/GitHub 图标链接、在线更新检查）
@@ -398,7 +398,7 @@ netinspect/
 ├── tests/test_netinspect.py  # 离线单测
 ├── config/                   # 示例清单、示例导入模板、阈值
 ├── .env.example              # 可选的环境变量凭据覆盖模板
-└── pyproject.toml            # 版本 0.3.7
+└── pyproject.toml            # 版本 0.3.8
 ```
 
 ### 离线测试
@@ -407,7 +407,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 49 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.7、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 49 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 
@@ -419,9 +419,9 @@ python -m unittest discover -s tests -v
 
 PyInstaller `--onefile` 单文件每次启动都要把整个 Python 运行时、DLL、Crypto/OpenSSL、Tcl/Tk 解压到 `%TEMP%\_MEIxxxx`，再被系统安全软件逐文件扫描，实测启动需要 20~35 秒。现在改用 **`--onedir` 目录版**：
 
-- 便携版：解压 zip 后目录内为 `NetInspect 0.3.7.exe` + `_internal/`，无需每次解压
+- 便携版：解压 zip 后目录内为 `NetInspect 0.3.8.exe` + `_internal/`，无需每次解压
 - 安装版：MSI 直接把目录版安装到本机
-- 所有发布产物统一以 **NetInspect + 版本号** 命名（如 `NetInspect-0.3.7-windows-x64-portable.zip`、`NetInspect 0.3.7.exe`、`NetInspect 0.3.7`），exe 版本信息资源 / MSI 属性 / zip 注释均写入作者 **k1nga7** 与 GitHub 仓库地址
+- 所有发布产物统一以 **NetInspect + 版本号** 命名（如 `NetInspect-0.3.8-windows-x64-portable.zip`、`NetInspect 0.3.8.exe`、`NetInspect 0.3.8`），exe 版本信息资源 / MSI 属性 / zip 注释均写入作者 **k1nga7** 与 GitHub 仓库地址
 - 裁剪了 GUI 不使用的 Tcl/Tk 时区库、多语言消息、多余 Tcl 编码文件与重复的 api-ms-win 系统转发 DLL（x64 裁剪 869 个文件、x86 裁剪 831 个，x64 目录 238 个文件、x86 227 个）；监控汇总页改为首次切换到该页时才构建，进一步减少启动耗时
 - 实测后续启动约 **0.3~0.8 秒**；**注意**：刚解压的便携版（或刚安装的 MSI 版）前 1~2 次启动，Windows Defender / 安全软件可能在后台扫描这 200 多个新文件，首次可能耗时数秒到十余秒（与脚本启动时 Python 代码本身约 0.5 秒不同，这是系统安全软件扫描新文件导致），扫描缓存后即恢复快速启动；如安全策略允许，可将便携目录加入安全软件信任/排除目录，或使用 MSI 安装版
 
@@ -435,39 +435,39 @@ python build_exe.py
 
 PyInstaller 不支持交叉编译，产物架构取决于运行脚本的 Python 解释器：
 
-- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/NetInspect-0.3.7-windows-x64/`、`dist/NetInspect-0.3.7-windows-x64-portable.zip`
-- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/NetInspect-0.3.7-windows-x86/`、`dist/NetInspect-0.3.7-windows-x86-portable.zip`
+- 使用 **64 位 Python 3.12**（已安装 `pyproject.toml` 依赖与 `pyinstaller`）→ `dist/NetInspect-0.3.8-windows-x64/`、`dist/NetInspect-0.3.8-windows-x64-portable.zip`
+- 使用 **32 位 Python 3.12**（已安装同样依赖与 `pyinstaller`）→ `dist/NetInspect-0.3.8-windows-x86/`、`dist/NetInspect-0.3.8-windows-x86-portable.zip`
 - 默认输出名由应用名、版本号与 Python 架构自动决定；`build_exe.py` 仅清理 `build/` 与 `*.spec`，不会删除 `dist/` 中另一架构的产物
 - 可选参数：`--skip-zip` 只生成目录；`--clean-only` 仅清理 `build/` 与 `*.spec`
 
 目录版为 PyInstaller `--onedir --windowed --contents-directory _internal`、无控制台窗口：
 
-- 可执行文件统一命名为 `NetInspect 0.3.7.exe`，同目录 `_internal/` 为运行时文件（可执行文件与 `_internal` 必须放在一起，不能单独复制 exe）
-- exe 文件属性通过 PyInstaller `--version-file` 写入：产品名 `NetInspect 0.3.7`、文件说明、版本 `0.3.7`、公司/作者 `k1nga7`、版权 `Copyright (C) 2026 k1nga7` 与 GitHub 仓库地址（`Comments`）
+- 可执行文件统一命名为 `NetInspect 0.3.8.exe`，同目录 `_internal/` 为运行时文件（可执行文件与 `_internal` 必须放在一起，不能单独复制 exe）
+- exe 文件属性通过 PyInstaller `--version-file` 写入：产品名 `NetInspect 0.3.8`、文件说明、版本 `0.3.8`、公司/作者 `k1nga7`、版权 `Copyright (C) 2026 k1nga7` 与 GitHub 仓库地址（`Comments`）
 - 仅打包运行所需资源：`netinspect/templates`、`config` 下的默认清单（`inventory.yaml`、`thresholds.yaml`、`assets.example.csv`）、`.env.example` 与 `assets/` 下的 `icon.ico`、`icon.png`、`icon_128.png`、`github.png`（exe 图标、窗口图标与关于页图片）；**不包含** `.env`、`config/inventory.local.yaml`、`*.bak`、`data/`、`reports/` 或任何凭据
-- 便携 zip 注释写入 `NetInspect 0.3.7 by k1nga7 - https://github.com/k1nga7/netinspect`
+- 便携 zip 注释写入 `NetInspect 0.3.8 by k1nga7 - https://github.com/k1nga7/netinspect`
 - 程序按 `paths.app_root()` 解析运行目录（`sys.executable` 所在目录）：首次运行会在 exe 同目录生成 `config/` 默认清单与 `.env.example`，巡检时自动创建 `reports/`、`data/`
 - 已加入 `Crypto` 子模块收集（Xshell/MobaXterm/SecureCRT 解密依赖），`cryptography.fernet` 为可选回退依赖
 
 ### 9.2 生成 MSI 安装包（x64 / x86）
 
 ```powershell
-python build_msi.py --dir dist/NetInspect-0.3.7-windows-x64
-python build_msi.py --dir dist/NetInspect-0.3.7-windows-x86
+python build_msi.py --dir dist/NetInspect-0.3.8-windows-x64
+python build_msi.py --dir dist/NetInspect-0.3.8-windows-x86
 # 或双击 build_all.bat（自动调用 64 位与 32 位 Python 依次生成两套目录版/zip + msi）
 ```
 
-产物：`dist/NetInspect-0.3.7-windows-x64.msi`、`dist/NetInspect-0.3.7-windows-x86.msi`。
+产物：`dist/NetInspect-0.3.8-windows-x64.msi`、`dist/NetInspect-0.3.8-windows-x86.msi`。
 
 - 使用 Python 3.12 标准库 `msilib` 直接构建，不需要 WiX、不需要管理员权限（Python 3.13 起移除 `msilib`，请在 Python 3.12 下打包）
 - `build_msi.py` 读取目录中 exe 的 PE 头自动识别 32/64 位，分别设置 MSI 摘要模板（`Intel` / `x64`）、组件属性、独立 `ProductCode` / `UpgradeCode` 与安装目录；MSI 发行者/联系信息（`Manufacturer` / `ARPCONTACT`）、注释、`ARPHELPLINK`、`ARPURLINFOABOUT`、`ARPURLUPDATEINFO` 均写入作者 **k1nga7** 与 GitHub 仓库/Releases 链接
-- MSI 安装的是完整目录版（`NetInspect 0.3.7.exe` + `_internal/` 全部文件），不是单文件自解压版，因此安装后启动速度同样很快
+- MSI 安装的是完整目录版（`NetInspect 0.3.8.exe` + `_internal/` 全部文件），不是单文件自解压版，因此安装后启动速度同样很快
 - **当前用户安装**（`MSIINSTALLPERUSER=1`）：
-  - x64 产品名 / 快捷方式名 `NetInspect 0.3.7`，安装到 `%LOCALAPPDATA%\Programs\NetInspect 0.3.7\NetInspect 0.3.7.exe`
-  - x86 产品名 / 快捷方式名 `NetInspect 0.3.7 (32 位)`，安装到 `%LOCALAPPDATA%\Programs\NetInspect 0.3.7 (x86)\NetInspect 0.3.7.exe`，可与 x64 版并存
+  - x64 产品名 / 快捷方式名 `NetInspect 0.3.8`，安装到 `%LOCALAPPDATA%\Programs\NetInspect 0.3.8\NetInspect 0.3.8.exe`
+  - x86 产品名 / 快捷方式名 `NetInspect 0.3.8 (32 位)`，安装到 `%LOCALAPPDATA%\Programs\NetInspect 0.3.8 (x86)\NetInspect 0.3.8.exe`，可与 x64 版并存
 - 自动创建开始菜单与桌面快捷方式；可在“设置 → 应用”或 `msiexec /x` 中卸载
 - 安装包不含源码、配置、报告或凭据；首次启动后在安装目录生成默认示例配置
-- 支持静默安装：`msiexec /i dist/NetInspect-0.3.7-windows-x64.msi /qn`，卸载：`msiexec /x dist/NetInspect-0.3.7-windows-x64.msi /qn`
+- 支持静默安装：`msiexec /i dist/NetInspect-0.3.8-windows-x64.msi /qn`，卸载：`msiexec /x dist/NetInspect-0.3.8-windows-x64.msi /qn`
 
 ### 9.3 发布校验
 
