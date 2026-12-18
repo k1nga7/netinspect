@@ -1,4 +1,4 @@
-"""一键读取会话文件对话框：勾选 Xshell 7 / MobaXterm / SecureCRT 并导入为巡检资产。"""
+"""一键读取会话文件对话框：勾选 Xshell / MobaXterm / SecureCRT 并导入为巡检资产（Xshell 支持 7 及以上版本）。"""
 from __future__ import annotations
 
 import queue
@@ -31,7 +31,7 @@ class SessionImportDialog(tk.Toplevel):
         self.on_imported = on_imported
         self._busy = False
         self._import_q: "queue.Queue[tuple]" = queue.Queue()
-        self.title("一键读取会话文件（Xshell 7 / MobaXterm / SecureCRT）")
+        self.title("一键读取会话文件（Xshell / MobaXterm / SecureCRT）")
         self.configure(bg="#ffffff")
         self.resizable(True, True)
         parent = master.winfo_toplevel() if master is not None else None

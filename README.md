@@ -8,7 +8,7 @@ NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行
 - **网络设备（多厂商）**：华为 VRP（USG 防火墙 / S 系列交换机等）、华三 H3C Comware、思科 Cisco IOS / IOS-XE、锐捷 RGOS、深信服（AF / AC 等）；SSH 只读 `display` / `show` 命令，自动识别型号、CPU/内存、接口、路由、NTP 与基础安全配置
 - **服务器**：Linux（Ubuntu / Rocky Linux / Debian / Kali 等，SSH 只读系统查询命令）
 - **监控汇总**：Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD 只读汇总。Zabbix 配置了 `ZABBIX_TOKEN`（或本地加密 Token）时走只读 API，未配置时可通过指定服务器 SSH 只读查询 Zabbix 本机数据库（仅 `SELECT`，按网段白名单与名称关键字过滤）；其他监控工具通过只读 HTTP API 拉取主机/告警摘要
-- **凭据**：支持环境变量 / `.env`、**本地加密存储的密码**（新增/编辑资产直接填写，导入模板可直接填 `password` 列）、以及终端会话文件（**Xshell 7 `.xsh`/`.xts`**、**MobaXterm `MobaXterm.ini`**、**SecureCRT `.ini`**）。不要求填写 `.env`
+- **凭据**：支持环境变量 / `.env`、**本地加密存储的密码**（新增/编辑资产直接填写，导入模板可直接填 `password` 列）、以及终端会话文件（**Xshell（支持 7 及以上版本）`.xsh`/`.xts`**、**MobaXterm `MobaXterm.ini`**、**SecureCRT `.ini`**）。不要求填写 `.env`
 - **多区域**：区域来自资产清单（示例为 `HQ`、`BRANCH`），可在图形界面“资产管理 → 管理区域…”中**自建区域**（字母、数字、汉字、`-`、`_`，最长 16 位），资产可分配到自建区域
 - **图形界面**：巡检、连通性检查、配置差异、历史记录、清理旧记录、资产管理（新增/编辑/批量删除/启停/一键读取会话/导入 CSV 或 YAML）、监控汇总配置、忽略项管理、自动打开报告，以及**关于页**（软件信息、作者 k1nga7、GitHub 图标与链接、在线检查更新 + 帮助/说明）
 - **作者与在线更新**：关于页展示作者与 GitHub 仓库链接；软件启动或点击“检查更新”时在后台只读查询 GitHub Releases 最新版本，发现新版本会提示并给出下载链接（不自动下载或安装；可设置 `NETINSPECT_NO_UPDATE_CHECK=1` 关闭）
@@ -71,7 +71,7 @@ python -m netinspect --version
 | 标签页 | 功能 |
 |---|---|
 | **巡检** | 动态展示所有可用巡检区域及各自启用台数；勾选区域（默认勾选第一个区域，其余默认不勾选）后点击“开始巡检”，并发采集所选区域启用资产并生成报告。**没有任何区域定义时不显示复选框，直接显示“共计 N 台主机”，并巡检全部启用主机**。还提供：**包含监控汇总** 开关、完成后自动打开报告、连通性检查（并发 TCP + 凭据来源）、配置差异、打开最新报告 / 报告目录、历史记录、**清理旧记录**。首页不放置管理区域与监控配置入口（分别在“资产管理”与“监控汇总”页），保持简洁 |
-| **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell 7 / MobaXterm / SecureCRT 后自动读取并导入；SecureCRT 从 `[SSH2] Port` 读取真实端口，按会话名称/路径关键字自动识别防火墙/交换机/路由器及厂商，服务器沿用默认类型；会话文件本身不保存厂商/操作系统，识别结果可在导入后编辑）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
+| **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell / MobaXterm / SecureCRT 后自动读取并导入；SecureCRT 从 `[SSH2] Port` 读取真实端口，按会话名称/路径关键字自动识别防火墙/交换机/路由器及厂商，服务器沿用默认类型；会话文件本身不保存厂商/操作系统，识别结果可在导入后编辑）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
 | **监控汇总** | 独立配置页，按子标签配置常用监控工具的只读对接：**Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD**；支持 Token / 用户名密码（本机加密保存）、TLS 校验开关、超时与状态接口路径；底部提供“测试当前子页”（后台线程，不阻塞界面）与“保存全部设置”（写入本地覆盖清单） |
 | **忽略项** | 新增/编辑/删除忽略规则（对象、规则 ID、详情匹配、原因）；命中项不计入异常统计，报告中列在“已忽略项” |
 | **关于** | 原“说明”页已合并进“关于”页，内部分为两个子页：**① 关于**（默认展示）：应用图标、`NetInspect 0.3.8` 名称与版本、软件简介、作者 **k1nga7**、GitHub 图标与仓库链接（可点击打开）、**检查更新**与在线更新状态；**② 帮助（说明）**：使用说明与安全约定。打开软件或切换到关于页时会自动在后台只读查询 GitHub Releases 最新版本，发现新版本时在界面提示并给出 GitHub 下载链接（不自动下载或安装） |
@@ -132,7 +132,7 @@ suppressions:
    - Windows 优先使用 **DPAPI**（`CryptProtectData`，仅当前 Windows 用户可解密，密文前缀 `dpapi:v1:`）
    - 非 Windows 或 DPAPI 不可用时回退 **Fernet**（密钥文件 `%LOCALAPPDATA%\netinspect\secret.key`，可用 `NETINSPECT_KEY_FILE` 指定；密文前缀 `fernet:v1:`）
 3. **会话文件**：资产上的 `session_file`（或旧字段 `scrt_session`），读取其中保存的密码，自动识别：
-   - **Xshell 7** `.xsh` / `.xts`：按会话文件 Version 选择密钥派生（<5.1 固定 MD5 密钥；5.1–5.2 SHA256(SID)；>5.2 SHA256(UserName+SID) 或主密码）；`.xts` 内 `UN`/`SI` 字段单独解密；带完整性校验，解密失败会给出明确原因
+   - **Xshell（支持 7 及以上版本）** `.xsh` / `.xts`：按会话文件 Version 选择密钥派生（<5.1 固定 MD5 密钥；5.1–5.2 SHA256(SID)；>5.2 SHA256(UserName+SID) 或主密码）；`.xts` 内 `UN`/`SI` 字段单独解密；带完整性校验，解密失败会给出明确原因
    - **MobaXterm**：`MobaXterm.ini` 的 `[Bookmarks*]` 与 `[Passwords]`，以及注册表 `HKCU\Software\Mobatek\MobaXterm\P`（Windows）；支持会话密钥派生与主密码 AES-CFB 模式
    - **SecureCRT**：`Password V2` 会话（`netinspect/scrt.py`，目录默认 `%APPDATA%\VanDyke\Config\Sessions`）
 4. **交互输入**：以上均不可用且处于交互终端时提示输入（不回显、不落盘）；非交互场景（计划任务/无 TTY）直接给出“缺少凭据”及来源检查结果
@@ -166,7 +166,7 @@ suppressions:
    - Zabbix 地址：**可直接填写 Zabbix 管理页面地址**（如 `http://192.0.2.50/` 或 `http://host/zabbix/`），保存后的“测试当前子页”和实际巡检会自动尝试 `同路径/api_jsonrpc.php`、`/zabbix/api_jsonrpc.php`、`/api_jsonrpc.php` 并识别可用的 JSON-RPC 接口；也可直接填写完整的 `.../api_jsonrpc.php` 地址（`api_jsonrpc.php` 是 POST JSON-RPC 接口，浏览器直接打开可能显示空白或 404，属正常现象）；
    - API Token（可选，掩码输入，仅以本机加密形式保存为 `zabbix.token_enc`；`Token 环境变量名` 对应环境变量 / `.env` 优先）；
    - 或勾选“未配置 Token 时经 Zabbix 服务器 SSH 只读查询本机数据库（仅 SELECT）”，并选择上一步添加的“Zabbix 服务器资产”；
-   - **扫描范围（内网网段）** `include_networks`、排除主机名关键字 `exclude_name_keywords`、每主机指标上限与超时时间。**注意**：本工具只读取“接口 IP 命中扫描范围”的 Zabbix 主机；Zabbix 中其它内网网段（如 `192.0.2.0/24`、`198.51.100.0/24` 等）若未加入扫描范围，在报告中会表现为未读取。未配置时默认使用常用内网网段 `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8`（当前仅支持 IPv4 网段）；GUI 中提供“填入常用内网网段”按钮，若配置只有一个网段会给出显著提示（不静默改动白名单）；按需增删网段并用排除关键字过滤 `IDC` 等非纳管主机。
+   - **扫描范围（内网网段）** `include_networks`、排除主机名关键字 `exclude_name_keywords`、每主机指标上限与超时时间。**注意**：本工具只读取“接口 IP 命中扫描范围”的 Zabbix 主机；Zabbix 中其它内网网段若未加入扫描范围，在报告中会表现为未读取。未配置时默认使用常用内网网段 `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8`（当前仅支持 IPv4 网段）；GUI 中提供“填入常用内网网段”按钮，若配置只有一个网段会给出显著提示（不静默改动白名单）；按需增删网段并用排除关键字过滤 `IDC` 等非纳管主机。
    - **数据库类型** `db_type`：默认 `auto` 自动识别 Zabbix 服务器上的 `mysql/mariadb` 或 `psql` 客户端（优先 MySQL，失败再尝试 PostgreSQL）；也可手动选择 `MySQL / MariaDB` 或 `PostgreSQL / TimescaleDB`。SSH 只读数据库方式支持 MySQL 5.5+/5.7/8.x、Percona、MariaDB 10.x/11.x 与 PostgreSQL/TimescaleDB；Oracle/SQLite 等其它数据库请使用 Zabbix API Token 只读方式。
    保存后写入 `config/inventory.local.yaml` 的 `zabbix` 覆盖段，不修改基础清单，下次巡检生效；“监控汇总”页顶部会显示当前已启用的监控工具列表。
 3. **被监控主机**：由 Zabbix 平台自身维护（本工具不会向 Zabbix 添加或修改主机），巡检时按扫描范围与排除关键字**只读**拉取主机、当前问题与关键指标。在“资产管理”编辑资产时可填写 **“Zabbix 主机名（zabbix_host）”** 把 Zabbix 主机与 SSH 巡检对象关联；未关联的 Zabbix 主机仍会显示在报告“Zabbix 监控汇总”中，并标注“未纳入 SSH 巡检（仅 Zabbix 监控）”。
@@ -358,13 +358,13 @@ netinspect/
 │   ├── update_check.py       # 在线检查更新（只读查询 GitHub Releases 最新版本，不自动下载/安装）
 │   ├── gui_tabs.py           # 资产管理页（含批量删除/一键读取会话）、忽略项管理页、区域管理对话框
 │   ├── gui_forms.py          # 资产（密码+会话文件）、忽略项编辑对话框
-│   ├── gui_sessions.py       # 一键读取会话对话框（勾选 Xshell 7 / MobaXterm / SecureCRT）
+│   ├── gui_sessions.py       # 一键读取会话对话框（勾选 Xshell / MobaXterm / SecureCRT）
 │   ├── gui_monitoring.py     # “监控汇总”标签页（Zabbix/Prometheus/Grafana/Nagios/Nightingale/WGCLOUD）
 │   ├── monitoring.py         # Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 只读采集
 │   ├── session_import.py     # 会话文件扫描元数据解析与导入资产覆盖层
 │   ├── overlay.py            # inventory.local.yaml 覆盖层（资产/区域/忽略项/Zabbix/monitoring 设置）、资产导入
 │   ├── credstore.py          # 本地密码加密存储（DPAPI / Fernet）
-│   ├── sessions.py           # Xshell 7 / MobaXterm / SecureCRT 会话读取
+│   ├── sessions.py           # Xshell（7 及以上版本）/ MobaXterm / SecureCRT 会话读取
 │   ├── scrt.py               # SecureCRT Password V2 解密
 │   ├── secrets.py            # 凭据优先级解析与来源描述
 │   ├── cleanup.py            # 清理旧报告 / 旧历史 / 缓存 / .bak
@@ -407,7 +407,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 49 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 51 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 
@@ -488,7 +488,7 @@ Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 - 其他监控平台（Prometheus / Grafana / Nagios / Nightingale / WGCLOUD）均通过只读 HTTP GET 采集；已用本地模拟服务验证接口识别、认证头、降级路径与 JSON 解析，真实环境若版本接口路径不同，可在“监控汇总”对应子页调整“状态接口路径”并使用“测试当前子页”确认实际读取地址
 - 忽略项可在图形界面“忽略项”页或 `config/inventory.yaml` 中随时增删；确认正常的情况（如管理员在用 UID 0 账号、仅密码认证）可通过 `suppressions` 忽略
 - 图形界面中的资产/忽略项/区域/监控设置修改保存在 `config/inventory.local.yaml`；删除该文件即可恢复为只使用基础清单 `config/inventory.yaml` 的状态（监控 Token/密码等本地加密凭据也会一并清除）
-- 会话文件适配说明：Xshell 7 与 MobaXterm 基于公开格式实现了 `.xsh`/`.xts`、`MobaXterm.ini` 与注册表解析及解密，但当前环境无真实 Xshell/MobaXterm 会话文件，仅通过离线自构造样例验证；SecureCRT 已基于本机真实会话验证端口/设备类型元数据读取，密码解密采用 Password V2 实现（如设置过配置口令可通过 `NETINSPECT_SCRT_PASSPHRASE` 提供）。若真实文件解密失败，工具会提示原因并回退到加密密码/交互输入
+- 会话文件适配说明：Xshell（支持 7 及以上版本）与 MobaXterm 基于公开格式实现了 `.xsh`/`.xts`、`MobaXterm.ini` 与注册表解析及解密，但当前环境无真实 Xshell/MobaXterm 会话文件，仅通过离线自构造样例验证；SecureCRT 已基于本机真实会话验证端口/设备类型元数据读取，密码解密采用 Password V2 实现（如设置过配置口令可通过 `NETINSPECT_SCRT_PASSPHRASE` 提供）。若真实文件解密失败，工具会提示原因并回退到加密密码/交互输入
 - 在线更新检查仅以只读 `GET https://api.github.com/repos/k1nga7/netinspect/releases/latest` 查询最新 Release 版本（超时 6 秒，后台线程执行，不阻塞界面；断网/被墙时只提示可前往 GitHub Releases 查看）；不会自动下载、替换或安装任何文件。无需自动检查时可设置环境变量 `NETINSPECT_NO_UPDATE_CHECK=1`
 - 关于页的 GitHub 图标为 GitHub Primer Octicons `mark-github`（MIT 许可）光栅化生成的 `assets/github.png`，仅用于在软件内展示作者与仓库链接
 - 仓库默认不包含 `.env`、`inventory.local.yaml`、`reports/`、`data/`；如曾在本机运行过，上传前请确认这些路径未被提交（已在 `.gitignore` 中忽略）

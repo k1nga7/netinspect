@@ -1,4 +1,4 @@
-"""凭据解析：环境变量 / .env / 本地加密存储 / 会话文件（Xshell 7、MobaXterm、SecureCRT）/ 交互输入。"""
+"""凭据解析：环境变量 / .env / 本地加密存储 / 会话文件（Xshell（7 及以上版本）、MobaXterm、SecureCRT）/ 交互输入。"""
 from __future__ import annotations
 
 import getpass

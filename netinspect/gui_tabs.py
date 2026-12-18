@@ -28,6 +28,13 @@ from .overlay import (
     validate_device,
     validate_region,
 )
+from .vendors import os_label
+
+
+def device_model_display(model: object, os_name: object) -> str:
+    """“型号/系统”列显示：优先显示型号；会话导入等未填写型号时回退显示设备类型/系统名称。"""
+    text = str(model or "").strip()
+    return text or os_label(os_name)
 
 
 class AssetTab(ttk.Frame):
@@ -99,7 +106,7 @@ class AssetTab(ttk.Frame):
             self.tree.delete(item)
         for d in inv.devices:
             self.tree.insert("", "end", values=(
-                d.id, d.name, d.region, d.os, d.host, d.username, d.model,
+                d.id, d.name, d.region, d.os, d.host, d.username, device_model_display(d.model, d.os),
                 "是" if d.enabled else "否", "本地" if d.id not in self.base_ids else "基础",
             ))
         if self.show_deleted.get():
@@ -426,7 +433,7 @@ class AssetTab(ttk.Frame):
         messagebox.showinfo("导入资产", msg)
 
     def import_from_sessions(self) -> None:
-        """一键读取本机会话文件（Xshell 7 / MobaXterm / SecureCRT）并按勾选导入资产。"""
+        """一键读取本机会话文件（Xshell / MobaXterm / SecureCRT）并按勾选导入资产。"""
         from .gui_sessions import SessionImportDialog
 
         def on_imported(result: dict[str, Any]) -> None:

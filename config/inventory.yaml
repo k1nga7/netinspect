@@ -86,7 +86,7 @@ devices:
     host: 192.0.2.2
     port: 22
     username: netadmin
-    # 可选：指定会话文件（自动识别 SecureCRT / Xshell 7 / MobaXterm 格式）
+    # 可选：指定会话文件（自动识别 SecureCRT / Xshell（7 及以上版本） / MobaXterm 格式）
     # session_file: sessions/hq-switch.ini
     monitored_interfaces: []
     tags: [hq, network, switch]

@@ -81,7 +81,7 @@ class Device:
     password_env: str = ""
     scrt_session: str = ""  # 兼容旧字段，等同于 session_file
     password_enc: str = ""  # 本地加密存储的登录密码密文（credstore.encrypt_secret）
-    session_file: str = ""  # 会话文件（Xshell 7 .xsh/.xts、MobaXterm.ini 或 SecureCRT .ini）
+    session_file: str = ""  # 会话文件（Xshell（7 及以上版本）.xsh/.xts、MobaXterm.ini 或 SecureCRT .ini）
     enabled: bool = True
     tags: list[str] = field(default_factory=list)
     zabbix_host: str = ""

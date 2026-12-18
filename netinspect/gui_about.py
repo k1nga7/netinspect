@@ -31,7 +31,7 @@ def help_text() -> str:
         "   点击“开始巡检”。资产启用/停用后，首页的区域台数会自动更新。\n"
         "   巡检结果生成中文 HTML / JSON / CSV，保存在 reports 目录，并自动更新 latest.html。\n\n"
         "2. 资产管理：可新增、编辑、批量删除（按住 Ctrl / Shift 多选）、恢复删除、管理区域、启用/停用、\n"
-        "   一键读取会话文件（勾选 Xshell 7 / MobaXterm / SecureCRT，自动读取本机会话并导入）、导入资产（CSV / YAML）。\n"
+        "   一键读取会话文件（勾选 Xshell / MobaXterm / SecureCRT，自动读取本机会话并导入；Xshell 支持 7 及以上版本）、导入资产（CSV / YAML）。\n"
         "   新增/编辑时直接填写“密码 + 会话文件（可选）”：密码掩码输入，仅以加密形式保存在本机配置文件中，\n"
         "   不会明文显示或写入报告；导入 CSV 模板时可直接填写 password 列，导入时自动加密存储。\n"
         "   图形界面的修改写入 config/inventory.local.yaml，不修改带注释的基础清单；基础资产删除后可恢复。\n\n"
@@ -151,7 +151,7 @@ class AboutTab(ttk.Frame):
         paragraphs = (
             ("NetInspect 是一款面向多区域网络的只读巡检桌面工具，支持华为、华三、思科、锐捷、深信服等网络设备"
              "与 Linux 服务器，自动生成中文 HTML / JSON / CSV 巡检报告。", True),
-            ("支持 Xshell 7 / MobaXterm / SecureCRT 会话一键导入、本地加密凭据、网络设备配置基线 diff，"
+            ("支持 Xshell（支持 7 及以上版本）/ MobaXterm / SecureCRT 会话一键导入、本地加密凭据、网络设备配置基线 diff，"
              "以及 Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD 监控汇总。", False),
             ("所有设备侧命令均为只读，不修改任何设备配置；密码与 Token 仅以加密形式保存在本机，"
              "不写入报告、日志或历史库。", False),

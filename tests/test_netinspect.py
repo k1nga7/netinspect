@@ -567,7 +567,7 @@ class ZabbixDbTests(unittest.TestCase):
         self.assertIn("COALESCE(CAST(CASE it.value_type", sql)
         out = "\n".join([
             "###HOSTS",
-            '{"hostid": 10795, "host": "Demo-SW", "name": "核心交换机", "status": 0, "iftype": 2, "main": 1, "ip": "198.51.100.2", "port": "161", "available": 1, "error": ""}',
+            '{"hostid": 10795, "host": "Demo-SW", "name": "测试交换机", "status": 0, "iftype": 2, "main": 1, "ip": "198.51.100.2", "port": "161", "available": 1, "error": ""}',
             "###PROBLEMS",
             '{"eventid": 113802, "hostid": 10795, "name": "接口降速", "severity": 1, "clock": 1780000000, "acknowledged": 0}',
             '{"eventid": 999999, "hostid": 99999, "name": "非白名单主机事件", "severity": 5, "clock": 1780000000, "acknowledged": 0}',
@@ -579,14 +579,14 @@ class ZabbixDbTests(unittest.TestCase):
         self.assertEqual(len(hosts), 1)
         self.assertEqual(hosts[0]["interfaces"][0]["ip"], "198.51.100.2")
         self.assertEqual(len(problems), 1)
-        self.assertEqual(problems[0]["hosts"][0]["name"], "核心交换机")
+        self.assertEqual(problems[0]["hosts"][0]["name"], "测试交换机")
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["lastvalue"], "4.0")
 
         # MySQL/MariaDB 路径：TSV 输出解析（含 mysql -B 转义字段与空值跳过）
         tsv_out = "\n".join([
             "###HOSTS",
-            "10795\tDemo-SW\t核心交换机\t0\t2\t1\t198.51.100.2\t161\t1\t\t5",
+            "10795\tDemo-SW\t测试交换机\t0\t2\t1\t198.51.100.2\t161\t1\t\t5",
             "###PROBLEMS",
             "113802\t10795\t接口降速\t1\t1780000000\t0",
             "999999\t99999\t非白名单主机事件\t5\t1780000000\t0",
@@ -1268,8 +1268,8 @@ class MonitoringCollectorTests(unittest.TestCase):
                     return self._send(200, "<html>graph</html>", "text/html")
                 if path == "/prom/api/v1/targets":
                     return self._send(200, {"status": "success", "data": {"activeTargets": [
-                        {"labels": {"job": "node", "instance": "10.0.0.1:9100"}, "health": "up"},
-                        {"labels": {"job": "switch", "instance": "10.0.0.2:9116"}, "health": "down",
+                        {"labels": {"job": "node", "instance": "192.0.2.1:9100"}, "health": "up"},
+                        {"labels": {"job": "switch", "instance": "192.0.2.2:9116"}, "health": "down",
                          "lastError": "connection refused"},
                     ]}})
                 if path == "/prom/api/v1/alerts":
@@ -1459,7 +1459,7 @@ class SessionImportTests(unittest.TestCase):
             info = scan_sessions(["xshell", "moba", "scrt"], xshell_dirs=[xdir], moba_ini=moba, scrt_dir=sdir,
                                  moba_registry=False)
             sessions = info["sessions"] + [{
-                "client": "xshell", "client_label": "Xshell 7", "name": "IDC-核心交换机", "host": "192.0.2.99",
+                "client": "xshell", "client_label": "Xshell", "name": "IDC-核心交换机", "host": "192.0.2.99",
                 "port": 22, "username": "admin", "has_password": False, "session_file": str(root / "idc.xsh"),
             }]
             res = apply_session_import(inv_path, sessions, region="branch", os_name="linux", role="server")
@@ -1488,6 +1488,30 @@ class SessionImportTests(unittest.TestCase):
             self.assertEqual(len(load_inventory(inv_path).devices), 4)
             # 校验所有记录的密码字段为空（会话密码仍按需从会话文件读取）
             self.assertTrue(all(not d.password_enc for d in load_inventory(inv_path).devices))
+
+    def test_xshell_dirs_support_7_and_above(self):
+        from netinspect import sessions
+        from netinspect.session_import import CLIENT_LABELS
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            docs = root / "Documents"
+            appdata = root / "AppData" / "Roaming"
+            created = []
+            for ver in ("6", "7", "8", "9"):
+                d = docs / "NetSarang Computer" / ver / "Xshell" / "Sessions"
+                d.mkdir(parents=True)
+                created.append((ver, d))
+            d8a = appdata / "NetSarang Computer" / "8" / "Xshell" / "Sessions"
+            d8a.mkdir(parents=True)
+            with patch("pathlib.Path.home", return_value=root), patch.dict(os.environ, {"APPDATA": str(appdata)}):
+                dirs = {str(p) for p in sessions._xshell_session_dirs()}
+            for ver, d in created:
+                if ver == "6":
+                    self.assertNotIn(str(d), dirs)
+                else:
+                    self.assertIn(str(d), dirs)
+            self.assertIn(str(d8a), dirs)
+            self.assertEqual(CLIENT_LABELS["xshell"], "Xshell")
 
     def test_scrt_real_port_key_and_kind_inference(self):
         from netinspect.overlay import local_path, load_overlay, save_overlay, upsert_device
@@ -1859,7 +1883,7 @@ class AssetImportTests(unittest.TestCase):
             legacy = root / "legacy.csv"
             legacy.write_text(
                 "id,name,region,os,host,username,password_env,scrt_session\n"
-                "old1,旧模板,HQ,linux,10.0.0.9,root,NETINSPECT_OLD1_PASSWORD,sessions/demo/old.ini\n",
+                "old1,旧模板,HQ,linux,192.0.2.9,root,NETINSPECT_OLD1_PASSWORD,sessions/demo/old.ini\n",
                 encoding="utf-8-sig",
             )
             item = import_devices(legacy)[0]
@@ -1868,7 +1892,7 @@ class AssetImportTests(unittest.TestCase):
 
             yml = root / "assets.yml"
             yml.write_text("devices:\n  - id: y1\n    name: YAML设备\n    region: SH\n    os: linux\n"
-                           "    host: 10.0.0.8\n    password: yaml-secret\n", encoding="utf-8")
+                           "    host: 192.0.2.8\n    password: yaml-secret\n", encoding="utf-8")
             item = import_devices(yml)[0]
             self.assertEqual(decrypt_secret(item["password_enc"]), "yaml-secret")
             self.assertNotIn("yaml-secret", repr(item))
@@ -2073,6 +2097,13 @@ class BrandingAndVersionTests(unittest.TestCase):
         for token in ("AboutTab", "  关于  ", "NETINSPECT_NO_UPDATE_CHECK", "on_update_found"):
             self.assertIn(token, gui_src)
         self.assertNotIn("  说明  ", gui_src)
+
+    def test_device_model_display_fallback(self):
+        from netinspect.gui_tabs import device_model_display
+        self.assertEqual(device_model_display("", "linux"), "Linux 服务器")
+        self.assertEqual(device_model_display("  ", "huawei_vrp"), "华为 VRP")
+        self.assertEqual(device_model_display("", "h3c_comware"), "华三 H3C Comware")
+        self.assertEqual(device_model_display("USG6315E", "huawei_vrp"), "USG6315E")
 
     def test_release_naming_and_author_metadata(self):
         import sys

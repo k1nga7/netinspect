@@ -1,4 +1,4 @@
-"""终端会话凭据读取：SecureCRT / Xshell 7 (.xsh) / MobaXterm (MobaXterm.ini)。
+"""终端会话凭据读取：SecureCRT / Xshell（支持 7 及以上版本，.xsh/.xts） / MobaXterm (MobaXterm.ini)。
 
 算法来源（MIT）：
 - HyperSine/how-does-SecureCRT-encrypt-password（见 scrt.py）
@@ -78,7 +78,7 @@ def _current_sid() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Xshell 7 (.xsh)
+# Xshell（支持 7 及以上版本，.xsh）
 # ---------------------------------------------------------------------------
 
 
@@ -173,17 +173,33 @@ def _xshell_section(cp: configparser.ConfigParser, wanted: str) -> Any:
 
 
 def _xshell_session_dirs() -> list[Path]:
+    """查找 Xshell 会话目录（支持 7 及以上版本，自动识别 NetSarang Computer/7、8、9... 目录）。"""
     home = Path.home()
     docs = home / "Documents"
     appdata = Path(os.environ.get("APPDATA") or (home / "AppData" / "Roaming"))
-    candidates = [
-        docs / "NetSarang Computer" / "7" / "Xshell" / "Sessions",
-        docs / "NetSarang Computer" / "8" / "Xshell" / "Sessions",
-        docs / "NetSarang" / "Xshell" / "Sessions",
-        docs / "NetSarang Computer" / "Xshell" / "Sessions",
-        appdata / "NetSarang" / "Xshell" / "Sessions",
-        appdata / "NetSarang Computer" / "7" / "Xshell" / "Sessions",
-    ]
+    candidates: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        key = str(path).lower()
+        if key not in seen:
+            seen.add(key)
+            candidates.append(path)
+
+    for base in (docs, appdata):
+        for root_name in ("NetSarang Computer", "NetSarang"):
+            root = base / root_name
+            # 部分安装方式不带版本号
+            add(root / "Xshell" / "Sessions")
+            if not root.is_dir():
+                continue
+            try:
+                children = sorted(root.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else -1)
+            except OSError:
+                children = []
+            for child in children:
+                if child.is_dir() and child.name.isdigit() and int(child.name) >= 7:
+                    add(child / "Xshell" / "Sessions")
     return [p for p in candidates if p.is_dir()]
 
 
@@ -618,7 +634,7 @@ def _classify_file(path: Path) -> str:
 
 
 def read_session_password(session_ref: str, *, host: str = "", username: str = "") -> dict[str, Any]:
-    """读取会话文件中的密码，自动识别 SecureCRT / Xshell 7 / MobaXterm。
+    """读取会话文件中的密码，自动识别 SecureCRT / Xshell（7 及以上版本） / MobaXterm。
 
     session_ref 支持：
     - 绝对/相对文件路径（.xsh / .ini / MobaXterm.ini）

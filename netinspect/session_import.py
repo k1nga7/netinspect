@@ -1,4 +1,4 @@
-"""一键读取本机终端会话文件（Xshell 7 / MobaXterm / SecureCRT），并导入为巡检资产。
+"""一键读取本机终端会话文件（Xshell / MobaXterm / SecureCRT），并导入为巡检资产。
 
 - 仅读取会话文件中的连接元数据（会话名、主机、端口、用户名、会话文件引用、是否保存密码），
   不在扫描阶段解密或显示密码；密码仍由巡检时的凭据解析器按需从会话文件读取。
@@ -27,7 +27,7 @@ from .sessions import (
 from .vendors import SUPPORTED_OS, default_vendor, normalize_os
 
 CLIENTS = ("xshell", "moba", "scrt")
-CLIENT_LABELS = {"xshell": "Xshell 7", "moba": "MobaXterm", "scrt": "SecureCRT"}
+CLIENT_LABELS = {"xshell": "Xshell", "moba": "MobaXterm", "scrt": "SecureCRT"}
 CLIENT_TAGS = {"xshell": "xshell", "moba": "mobaxterm", "scrt": "securecrt"}
 _ID_PREFIX = {"xshell": "xsh", "moba": "moba", "scrt": "scrt"}
 
@@ -120,7 +120,7 @@ def _scan_xshell(dirs: Iterable[str | Path] | None = None) -> tuple[list[dict[st
         for path in sorted(base.rglob("*.xsh")):
             meta = _parse_xshell_meta(path)
             if meta is None:
-                errors.append(f"Xshell 7: 无法解析会话文件 {path}")
+                errors.append(f"Xshell: 无法解析会话文件 {path}")
                 continue
             if not meta:
                 continue
@@ -138,7 +138,7 @@ def _scan_xshell(dirs: Iterable[str | Path] | None = None) -> tuple[list[dict[st
         "path": os.pathsep.join(str(p) for p in existing_bases),
         "count": len(sessions),
         "message": ("检测到会话目录：" + "；".join(str(p) for p in existing_bases)) if available
-                   else "未检测到 Xshell 7 会话目录（默认在“文档”或 APPDATA 的 NetSarang/7/Xshell/Sessions）",
+                   else "未检测到 Xshell 会话目录（支持 7 及以上版本，默认在“文档”或 APPDATA 的 NetSarang Computer/<版本>/Xshell/Sessions）",
     }
     return sessions, status, errors
 
