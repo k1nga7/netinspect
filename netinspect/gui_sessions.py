@@ -10,8 +10,14 @@ from typing import Any, Callable
 
 from .config import load_inventory
 from .overlay import validate_region
-from .session_import import CLIENTS, CLIENT_LABELS, apply_session_import, scan_sessions
-from .vendors import SUPPORTED_OS, normalize_os
+from .session_import import CLIENTS, CLIENT_LABELS, apply_session_import, infer_session_kind, scan_sessions
+from .vendors import SUPPORTED_OS, normalize_os, os_short
+
+_ROLE_LABELS = {"server": "服务器", "firewall": "防火墙", "switch": "交换机", "router": "路由器"}
+
+
+def _role_label(role: str) -> str:
+    return _ROLE_LABELS.get(str(role or "").strip().lower(), str(role or ""))
 
 _ROLES = ["server", "firewall", "switch", "router"]
 
@@ -83,29 +89,45 @@ class SessionImportDialog(tk.Toplevel):
         os_combo.pack(side="left", padx=(2, 12))
         tk.Label(opts, text="角色：", bg="#ffffff", font=("Microsoft YaHei UI", 9)).pack(side="left")
         self.role_var = tk.StringVar(value="server")
-        ttk.Combobox(opts, textvariable=self.role_var, values=_ROLES, width=10, state="readonly").pack(side="left", padx=(2, 12))
-        tk.Label(opts, text="（导入后可在“资产管理”中修改名称、区域、类型、角色）", bg="#ffffff",
-                 fg="#6b7280", font=("Microsoft YaHei UI", 8)).pack(side="left")
+        role_combo = ttk.Combobox(opts, textvariable=self.role_var, values=_ROLES, width=10, state="readonly")
+        role_combo.pack(side="left", padx=(2, 6))
+        tk.Label(self, text="导入后可在“资产管理”中修改名称、区域、类型、角色；会话名称/路径含 FW/防火墙/Switch/交换机 等时自动识别为网络设备，"
+                            "SSH 端口从各客户端会话配置读取（如非 22 端口）；服务器会话沿用上方默认类型。",
+                 bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), anchor="w", justify="left").pack(
+            fill="x", padx=16, pady=(0, 3))
+        self.opt_hint = self.winfo_children()[-1]
+
+        def _refresh_suggested() -> None:
+            for iid in self.tree.get_children():
+                try:
+                    self.tree.item(iid, values=self._row_values(int(iid)))
+                except Exception:  # noqa: BLE001
+                    pass
 
         def _os_changed(_event=None) -> None:  # noqa: ANN001
             if self.os_var.get() != "linux" and self.role_var.get() == "server":
                 self.role_var.set("switch")
             elif self.os_var.get() == "linux":
                 self.role_var.set("server")
+            _refresh_suggested()
 
         os_combo.bind("<<ComboboxSelected>>", _os_changed)
+        role_combo.bind("<<ComboboxSelected>>", lambda _e: _refresh_suggested())
+        self.bind("<Configure>", lambda e: (self.opt_hint.configure(wraplength=max(300, e.width - 40))
+                                            if hasattr(self, "opt_hint") else None))
 
         # 会话列表
         body = tk.Frame(self, bg="#ffffff")
         body.pack(fill="both", expand=True, padx=16, pady=(2, 4))
-        cols = ("sel", "client", "name", "host", "port", "user", "password")
+        cols = ("sel", "client", "name", "host", "port", "user", "password", "suggested")
         self.tree = ttk.Treeview(body, columns=cols, show="headings", selectmode="browse", height=13)
         headings = {"sel": "选择", "client": "客户端", "name": "会话名称", "host": "主机地址",
-                    "port": "端口", "user": "用户名", "password": "密码"}
-        widths = {"sel": 48, "client": 92, "name": 220, "host": 150, "port": 55, "user": 120, "password": 80}
+                    "port": "端口", "user": "用户名", "password": "密码", "suggested": "导入类型（自动识别）"}
+        widths = {"sel": 44, "client": 86, "name": 185, "host": 125, "port": 46, "user": 92,
+                  "password": 58, "suggested": 128}
         for cid in cols:
             self.tree.heading(cid, text=headings[cid])
-            self.tree.column(cid, width=widths[cid], anchor="center" if cid in ("sel", "port", "password") else "w")
+            self.tree.column(cid, width=widths[cid], anchor="center" if cid in ("sel", "port", "password", "suggested") else "w")
         scroll = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -243,6 +265,14 @@ class SessionImportDialog(tk.Toplevel):
         else:
             self.status_var.set("所选客户端中未读取到 SSH 会话；请确认客户端已安装并保存过会话，或手动选择资产导入。")
 
+    def _suggested_label(self, s: dict[str, Any]) -> str:
+        inf_os, inf_role = infer_session_kind(s)
+        if inf_os:
+            return f"{os_short(inf_os)}/{_role_label(inf_role or 'switch')}"
+        cur_os = normalize_os(self.os_var.get()) or "linux"
+        cur_role = self.role_var.get().strip() or ("server" if cur_os == "linux" else "switch")
+        return f"默认 {os_short(cur_os)}/{_role_label(cur_role)}"
+
     def _row_values(self, idx: int) -> tuple:
         s = self.sessions[idx]
         return (
@@ -253,6 +283,7 @@ class SessionImportDialog(tk.Toplevel):
             s.get("port", 22),
             s.get("username", "") or "—",
             "已保存" if s.get("has_password") else "未保存",
+            self._suggested_label(s),
         )
 
     def _toggle(self, idx: int) -> None:

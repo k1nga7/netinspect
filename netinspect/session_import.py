@@ -227,7 +227,8 @@ def _parse_scrt_meta(path: Path) -> dict[str, Any] | None:
     except OSError:
         return None
     vals: dict[str, str] = {}
-    for m in re.finditer(r'^[SD]:"([^"]+)"=(.*)$', text, re.M):
+    # 注意只允许行内空白 [ \t]*，不能用 \s*（空值时会跨行把下一行内容当成当前值）
+    for m in re.finditer(r'^[SDZ]:"([^"]+)"[ \t]*=[ \t]*(.*)$', text, re.M):
         vals[m.group(1).strip().lower()] = m.group(2).strip()
     host = vals.get("hostname", "").strip()
     if not host:
@@ -235,10 +236,14 @@ def _parse_scrt_meta(path: Path) -> dict[str, Any] | None:
     proto = vals.get("protocol name", vals.get("protocol", "")).strip()
     if proto and "ssh" not in proto.lower():
         return None
+    # SecureCRT 实际把 SSH 端口保存在 D:"[SSH2] Port"（十六进制，如 00000016=22、000008AE=2222）；
+    # 兼容少数版本使用 "Port" 键的情况。
+    port_raw = (vals.get("[ssh2] port") or vals.get("[ssh1] port") or vals.get("ssh2 port")
+                or vals.get("port") or "")
     return {
         "name": path.stem,
         "host": host,
-        "port": _parse_scrt_port(vals.get("port", "")),
+        "port": _parse_scrt_port(port_raw),
         "username": vals.get("username", "").strip(),
         "has_password": bool(vals.get("password v2") or vals.get("password")),
     }
@@ -312,6 +317,71 @@ def scan_sessions(
 # 导入为巡检资产（写入 inventory.local.yaml 覆盖层）
 # ---------------------------------------------------------------------------
 
+def infer_session_kind(session: dict[str, Any]) -> tuple[str | None, str | None]:
+    """根据会话名称/所在路径关键字推断网络设备类型与角色（返回 (os, role)，无法判断返回 (None, None)）。
+
+    终端会话文件本身不保存设备厂商/操作系统，只保存连接参数；这里按名称/路径中的常见标识推断：
+    - 防火墙：FW / Firewall / 防火墙 / USG / NGAF / 深信服 AF ...
+    - 交换机：Switch / SW / 交换机 / S5xxx / C9300 / RG-Sxxx ...
+    - 路由器：Router / 路由器 / ARxxx ...
+    - 厂商标识：huawei/华为、h3c/华三、cisco/思科、ruijie/锐捷、sangfor/深信服；
+      网络设备未标明厂商时按华为 VRP 推断，导入后可在资产管理中修改。
+    服务器类会话（Nginx / SVN / Jenkins / LDAP / Zabbix / 代理 / Graylog / 阿里云 等）返回 None，沿用导入时的默认类型。
+    """
+    name = str(session.get("name") or "")
+    ref = str(session.get("session_file") or "")
+    src = str(session.get("source_path") or "")
+    # 只使用文件名与相对路径片段，避免绝对路径中的用户名/临时目录造成误判
+    if src and ref:
+        try:
+            rel = Path(src).name if os.path.isabs(ref) else ref
+        except Exception:  # noqa: BLE001
+            rel = ref
+    else:
+        rel = ref
+    text = f"{name} {rel}".lower().replace("\\", "/")
+
+    def has(pattern: str) -> bool:
+        return re.search(pattern, text, re.I) is not None
+
+    vendor: str | None = None
+    if has(r"sangfor|深信服|ngaf"):
+        vendor = "sangfor"
+    elif has(r"h3c|华三|comware|hp_comware"):
+        vendor = "h3c_comware"
+    elif has(r"cisco|思科"):
+        vendor = "cisco_ios"
+    elif has(r"ruijie|锐捷|rgos"):
+        vendor = "ruijie_os"
+    elif has(r"huawei|华为"):
+        vendor = "huawei_vrp"
+    if vendor is None:
+        if has(r"usg\d|\bs5\d{3}\b|\bs6\d{3}\b|\bs7\d{3}\b|\bar\d{3}\b"):
+            vendor = "huawei_vrp"
+        elif has(r"\bc9300\b|\bc2960\b|\bc3750\b|\bnexus\b"):
+            vendor = "cisco_ios"
+        elif has(r"\brg-s\d|\brg-\d"):
+            vendor = "ruijie_os"
+        elif has(r"\bs5130\b|\bs5500\b|\bs6800\b"):
+            vendor = "h3c_comware"
+        elif has(r"(?:^|[^a-z0-9])af[-_]?\d|\bngaf\b"):
+            vendor = "sangfor"
+
+    role: str | None = None
+    if has(r"(?:^|[^a-z0-9])(fw|firewall)(?:$|[^a-z0-9])|防火墙|usg\d|ngaf|(?:^|[^a-z0-9])af[-_]?\d"):
+        role = "firewall"
+    elif has(r"(?:^|[^a-z0-9])(sw|switch)(?:$|[^a-z0-9])|交换机|\bs5\d{3}\b|\brg-s\d|\bc9300\b|\bc2960\b"):
+        role = "switch"
+    elif has(r"(?:^|[^a-z0-9])router(?:$|[^a-z0-9])|路由器|(?:^|[^a-z0-9])ar\d{3}(?:$|[^a-z0-9])"):
+        role = "router"
+    elif vendor in ("huawei_vrp", "h3c_comware", "cisco_ios", "ruijie_os", "sangfor"):
+        # 明确写了网络厂商但未写角色：深信服多为防火墙，其余按交换机处理
+        role = "firewall" if vendor == "sangfor" else "switch"
+    if role is None:
+        return None, None
+    return (vendor or "huawei_vrp"), role
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
 
@@ -384,6 +454,7 @@ def apply_session_import(
             continue
         port = _parse_port(s.get("port"), 22)
         username = str(s.get("username") or "").strip()
+        inferred_os, inferred_role = infer_session_kind(s)
         action = ""
         target = by_ref.get(_norm_ref(ref))
         if target is None:
@@ -399,15 +470,23 @@ def apply_session_import(
             if username and not raw.get("username"):
                 raw["username"] = username
             raw["port"] = port
+            # 修正旧版导入时被统一记为 linux/22 的自动导入资产（保留人工修改过的非 linux 类型）
+            tags = set(str(t) for t in (raw.get("tags") or []))
+            if "session-import" in tags and inferred_os and raw.get("os") == "linux":
+                raw["os"] = inferred_os
+                raw["vendor"] = default_vendor(inferred_os)
+                raw["role"] = inferred_role or raw.get("role") or "switch"
             action = "updated"
         else:
+            chosen_os = inferred_os or normalized_os
+            chosen_role = inferred_role or role
             raw = {
                 "id": _new_device_id(s, used_ids),
                 "name": name,
                 "region": region,
-                "os": normalized_os,
-                "role": role,
-                "vendor": default_vendor(normalized_os),
+                "os": chosen_os,
+                "role": chosen_role,
+                "vendor": default_vendor(chosen_os),
                 "host": host,
                 "port": port,
                 "username": username,
@@ -447,5 +526,5 @@ def session_display_line(session: dict[str, Any]) -> str:
 
 __all__ = [
     "CLIENTS", "CLIENT_LABELS", "scan_sessions", "apply_session_import", "session_display_line",
-    "SUPPORTED_OS",
+    "infer_session_kind", "SUPPORTED_OS",
 ]

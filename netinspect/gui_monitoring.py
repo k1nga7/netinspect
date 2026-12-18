@@ -11,7 +11,14 @@ from typing import Any
 
 from .config import load_inventory
 from .credstore import encrypt_secret
-from .monitoring import TOOL_META, TOOL_ORDER, monitoring_summary_text, test_connection, tool_label
+from .monitoring import (
+    DEFAULT_ZABBIX_INCLUDE_NETWORKS,
+    TOOL_META,
+    TOOL_ORDER,
+    monitoring_summary_text,
+    test_connection,
+    tool_label,
+)
 from .overlay import load_overlay, local_path, save_overlay
 
 _DEFAULT_TOKEN_ENV = {
@@ -28,6 +35,12 @@ _DEFAULT_PASSWORD_ENV = {
     "nightingale": "NIGHTINGALE_PASSWORD",
     "wgcloud": "WGCLOUD_PASSWORD",
 }
+_DB_TYPE_LABELS = {
+    "auto": "自动识别（优先 MySQL，其次 PostgreSQL）",
+    "mysql": "MySQL / MariaDB",
+    "postgres": "PostgreSQL / TimescaleDB",
+}
+_DB_TYPE_VALUES = {v: k for k, v in _DB_TYPE_LABELS.items()}
 
 
 def _split_list(value: str) -> list[str]:
@@ -182,11 +195,38 @@ class MonitoringTab(ttk.Frame):
         self.zb_widgets["ssh_combo"] = combo
         tk.Label(inner, text="需先在“资产管理”添加该 Zabbix 服务器资产并配置 SSH 密码/会话文件（如 hq-monitor）",
                  bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), anchor="w").pack(anchor="w", padx=(190, 0))
-        entry("数据库配置路径", "db_conf", hint="默认 /etc/zabbix/zabbix_server.conf")
+        entry("数据库配置路径", "db_conf", hint="默认 /etc/zabbix/zabbix_server.conf（读取其中的 DBHost/DBPort/DBName/DBUser/DBPassword）")
+        db_row = tk.Frame(inner, bg="#ffffff")
+        db_row.pack(fill="x", pady=2)
+        tk.Label(db_row, text="数据库类型", bg="#ffffff", font=("Microsoft YaHei UI", 9),
+                 width=24, anchor="w").pack(side="left")
+        v["db_type"] = tk.StringVar(value=_DB_TYPE_LABELS["auto"])
+        ttk.Combobox(db_row, textvariable=v["db_type"], values=list(_DB_TYPE_LABELS.values()),
+                     width=36, state="readonly").pack(side="left")
+        tk.Label(inner, text="SSH 只读数据库方式支持 MySQL 5.5+/5.7/8.x、MariaDB 10.x/11.x 与 PostgreSQL/TimescaleDB；"
+                             "自动识别时优先使用 mysql/mariadb 客户端，失败再尝试 psql；两种客户端都有时可手动指定",
+                 bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), anchor="w", justify="left",
+                 wraplength=860).pack(anchor="w", padx=(190, 0))
         tk.Label(inner, text="读取范围白名单", bg="#ffffff",
                  font=("Microsoft YaHei UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
-        entry("监控网段白名单", "include_networks", hint="逗号或空格分隔，如 192.0.2.0/24, 198.51.100.0/24, 127.0.0.0/8")
-        entry("排除主机名关键字", "exclude_name_keywords", hint="逗号分隔，如 IDC, excluded-host")
+        entry(
+            "监控网段白名单", "include_networks",
+            hint="只读取接口 IP 命中以上网段的主机（逗号/空格分隔；其它内网网段请一并加入，否则会像“未读取”一样不显示）",
+        )
+        quick_net = tk.Frame(inner, bg="#ffffff")
+        quick_net.pack(anchor="w", padx=(190, 0), pady=(0, 2))
+        tk.Button(
+            quick_net, text="填入常用内网网段（10/8、172.16/12、192.168/16、127/8）",
+            command=lambda: v["include_networks"].set(", ".join(DEFAULT_ZABBIX_INCLUDE_NETWORKS)),
+            relief="flat", bg="#eef2ff", fg="#1d4ed8", activebackground="#e0e7ff", activeforeground="#1d4ed8",
+            padx=8, pady=2, font=("Microsoft YaHei UI", 8), cursor="hand2",
+        ).pack(side="left")
+        self.zb_widgets["net_warn"] = tk.Label(
+            inner, text="", bg="#fff7ed", fg="#b45309", font=("Microsoft YaHei UI", 8),
+            anchor="w", justify="left", wraplength=860, padx=6, pady=3,
+        )
+        self.zb_widgets["net_warn"].pack(fill="x", padx=(190, 0), pady=(0, 2))
+        entry("排除主机名关键字", "exclude_name_keywords", hint="逗号分隔，如 IDC, excluded-host（名称含关键字的主机不读取）")
         nums = tk.Frame(inner, bg="#ffffff")
         nums.pack(fill="x", pady=(6, 2))
         for label, key, width, default in (
@@ -290,7 +330,21 @@ class MonitoringTab(ttk.Frame):
         v["ssh_device_id"].set(cur if cur in ids or cur == "" else cur)
         combo.configure(values=[""] + ids + ([cur] if cur and cur not in ids else []))
         v["db_conf"].set(str(z.get("db_conf", "/etc/zabbix/zabbix_server.conf") or "/etc/zabbix/zabbix_server.conf"))
-        v["include_networks"].set(", ".join(str(x) for x in (z.get("include_networks") or [])))
+        db_type = str(z.get("db_type", "auto") or "auto").strip().lower()
+        v["db_type"].set(_DB_TYPE_LABELS.get(db_type, _DB_TYPE_LABELS["auto"]))
+        z_nets = [str(x).strip() for x in (z.get("include_networks") or []) if str(x).strip()]
+        v["include_networks"].set(", ".join(z_nets or DEFAULT_ZABBIX_INCLUDE_NETWORKS))
+        # 老配置只有一个网段时给出显著提示（不静默放宽白名单；用户可点击“填入常用内网网段”后保存）
+        warn = ""
+        if len(z_nets) == 1:
+            warn = (f"提示：当前扫描范围只包含 {z_nets[0]}，其它内网网段的 Zabbix 主机不会出现在报告中；"
+                    "如需读取全部内网主机，请点击上方“填入常用内网网段”后保存。")
+        elif not z_nets:
+            warn = "当前未配置扫描范围，将默认使用常用内网网段：" + "、".join(DEFAULT_ZABBIX_INCLUDE_NETWORKS) + "；点击“保存全部设置”后生效。"
+        try:
+            self.zb_widgets["net_warn"].configure(text=warn)
+        except Exception:  # noqa: BLE001
+            pass
         v["exclude_name_keywords"].set(", ".join(str(x) for x in (z.get("exclude_name_keywords") or [])))
         v["max_items_per_host"].set(str(z.get("max_items_per_host", 60)))
         v["timeout"].set(str(z.get("timeout", 20)))
@@ -469,10 +523,17 @@ class MonitoringTab(ttk.Frame):
         networks: list[str] = []
         for item in _split_list(str(v["include_networks"].get())):
             try:
-                networks.append(str(ipaddress.ip_network(item, strict=False)))
+                net = ipaddress.ip_network(item, strict=False)
             except ValueError:
                 self._err(f"Zabbix 网段格式不正确：{item}\n示例：192.0.2.0/24 或 127.0.0.0/8")
                 return
+            if net.version != 4:
+                self._err(f"扫描范围目前仅支持 IPv4 网段：{item}\n示例：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、127.0.0.0/8")
+                return
+            networks.append(str(net))
+        if enabled and not networks:
+            self._err("启用 Zabbix 监控汇总时，请至少填写一个监控网段白名单（可点击“填入常用内网网段”）。")
+            return
         try:
             max_items = self._pos_int(v["max_items_per_host"], "每主机最多指标条目")
             z_timeout = self._pos_int(v["timeout"], "API 超时")
@@ -491,13 +552,15 @@ class MonitoringTab(ttk.Frame):
             "ssh_db_fallback": bool(v["ssh_db_fallback"].get()),
             "ssh_device_id": ssh_id,
             "db_conf": str(v["db_conf"].get()).strip() or "/etc/zabbix/zabbix_server.conf",
+            "db_type": _DB_TYPE_VALUES.get(str(v["db_type"].get()).strip(), "auto"),
             "db_timeout": db_timeout, "timeout": z_timeout,
             "include_networks": networks,
             "exclude_name_keywords": _split_list(str(v["exclude_name_keywords"].get())),
             "max_items_per_host": max_items,
         })
         if v["clear_token"].get():
-            zcfg.pop("token_enc", None)
+            # 置空而不是 pop：若基础清单中也有 token_enc，覆盖层需用空值覆盖才能生效
+            zcfg["token_enc"] = ""
         new_token = str(v["token"].get()).strip()
         if new_token:
             try:
@@ -534,9 +597,9 @@ class MonitoringTab(ttk.Frame):
                 "status_path": str(tv["status_path"].get()).strip(),
             })
             if tv["clear_token"].get():
-                cfg.pop("token_enc", None)
+                cfg["token_enc"] = ""
             if tv["clear_password"].get():
-                cfg.pop("password_enc", None)
+                cfg["password_enc"] = ""
             tok = str(tv["token"].get()).strip()
             if tok:
                 try:

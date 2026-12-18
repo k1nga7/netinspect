@@ -6,19 +6,21 @@
     python build_exe.py --no-install   # 仅使用已安装的 PyInstaller
 
 产物（架构取决于运行本脚本的 Python，PyInstaller 不支持交叉编译）：
-    dist/netinspect-<版本>-windows-<x64|x86>/      解压即用的目录（网络巡检工具.exe + _internal/）
-    dist/netinspect-<版本>-windows-<x64|x86>-portable.zip
+    dist/NetInspect-<版本>-windows-<x64|x86>/      解压即用的目录（NetInspect <版本>.exe + _internal/）
+    dist/NetInspect-<版本>-windows-<x64|x86>-portable.zip
+例如 0.3.7：dist/NetInspect-0.3.7-windows-x64/（内含 NetInspect 0.3.7.exe）与
+dist/NetInspect-0.3.7-windows-x64-portable.zip。exe 文件属性中写入作者 k1nga7 / 产品名 NetInspect 0.3.7。
 
 为什么默认使用 onedir 目录版而不是 PyInstaller 单文件 onefile：
 - onefile 每次启动都要把几十 MB 的 Python 运行时、DLL、Crypto/OpenSSL、Tcl/Tk 等解压到
   %TEMP%\\_MEIxxxx，再被杀毒软件逐文件扫描，实测启动需要 20~35 秒；
-- onedir 无需每次解压，实测首次启动约 2 秒内、后续启动约 0.3~0.5 秒。
+- onedir 无需每次解压，实测首次启动约 2 秒内、后续启动约 0.3~0.8 秒。
 因此仓库的 Release 使用“便携 zip + MSI（安装目录版）”发布。
 
 仅收集运行所需资源：netinspect/templates 与 config 下的默认清单（inventory.yaml、
-thresholds.yaml、assets.example.csv）及 .env.example；不包含 .env、inventory.local.yaml、
-*.bak、data、reports 或任何凭据。首次运行会在 exe 同目录生成 config 默认文件与
-reports/data 目录（目录在首次巡检时创建）。
+thresholds.yaml、assets.example.csv）、.env.example 及 assets/icon.ico、icon.png、
+icon_128.png、github.png；不包含 .env、inventory.local.yaml、*.bak、data、reports 或任何凭据。
+首次运行会在 exe 同目录生成 config 默认文件与 reports/data 目录（目录在首次巡检时创建）。
 """
 from __future__ import annotations
 
@@ -34,10 +36,24 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-APP_NAME = "网络巡检工具"
-EXE_NAME = f"{APP_NAME}.exe"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+try:
+    from netinspect import APP_AUTHOR, APP_NAME, GITHUB_REPO_URL, TAGLINE, __version__ as APP_VERSION
+except Exception:  # noqa: BLE001
+    APP_VERSION = "0.3.7"
+    APP_NAME = "NetInspect"
+    APP_AUTHOR = "k1nga7"
+    GITHUB_REPO_URL = "https://github.com/k1nga7/netinspect"
+    TAGLINE = "网络设备/服务器 · 只读巡检 —— by: K1nga7"
+
+APP_TITLE = f"{APP_NAME} {APP_VERSION}"          # 例如 NetInspect 0.3.7
+EXE_NAME = f"{APP_TITLE}.exe"                    # 例如 NetInspect 0.3.7.exe
 BUILD_NAME = "netinspect-gui"
-RELEASE_PREFIX = "netinspect"
+RELEASE_PREFIX = APP_NAME                        # 发布产物前缀 NetInspect
+ICON_FILE = ROOT / "assets" / "icon.ico"
+# 运行期需要的图标/关于页资源（全部打包进 _internal/assets）
+BUNDLED_ASSETS = ("icon.ico", "icon.png", "icon_128.png", "github.png")
 # 仅打包这些默认文件，避免把 inventory.local.yaml / *.bak 等本地个人配置带入 exe
 BUNDLED_CONFIG_FILES = ("inventory.yaml", "thresholds.yaml", "assets.example.csv")
 # 可安全裁剪的 Tcl/Tk 数据：GUI 不使用 Tcl 的时区数据库（609 个文件）和多语言消息目录（约 145 个文件），
@@ -49,14 +65,6 @@ PRUNE_DIRS = (
 )
 # 仅保留常用 Tcl 编码（其余 70+ 个编码映射文件在中文 Windows 桌面 GUI 中不使用）
 PRUNE_TCL_ENCODING_KEEP = {"ascii.enc", "cp936.enc", "cp1252.enc", "iso8859-1.enc", "symbol.enc"}
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-try:
-    from netinspect import __version__ as APP_VERSION
-except Exception:  # noqa: BLE001
-    APP_VERSION = "0.3.6"
-
-
 def _arch_tag() -> str:
     """当前 Python 解释器架构：PyInstaller 只能生成与运行它的 Python 相同架构的程序。"""
     return "x64" if struct.calcsize("P") == 8 else "x86"
@@ -104,6 +112,65 @@ def _data_arg(src: Path, dest: str = ".") -> str:
     return f"{src}{os.pathsep}{dest}"
 
 
+def _version_tuple(version: str) -> tuple[int, int, int, int]:
+    parts: list[int] = []
+    for item in str(version).split("."):
+        try:
+            parts.append(int(item))
+        except ValueError:
+            parts.append(0)
+        if len(parts) == 4:
+            break
+    return tuple((parts + [0, 0, 0, 0])[:4])  # type: ignore[return-value]
+
+
+def write_version_file(path: Path) -> Path:
+    """生成 PyInstaller --version-file 所需的 Windows 版本信息资源（含作者/版权/产品名）。"""
+    vt = _version_tuple(APP_VERSION)
+    vstr = ".".join(str(x) for x in vt)
+    fields = [
+        ("CompanyName", APP_AUTHOR),
+        ("FileDescription", f"{APP_TITLE} - 网络设备/服务器只读巡检工具"),
+        ("FileVersion", vstr),
+        ("InternalName", APP_NAME),
+        ("LegalCopyright", f"Copyright (C) 2026 {APP_AUTHOR}. All rights reserved."),
+        ("OriginalFilename", EXE_NAME),
+        ("ProductName", APP_TITLE),
+        ("ProductVersion", vstr),
+        ("Author", APP_AUTHOR),
+        ("Comments", f"{GITHUB_REPO_URL} | {TAGLINE}"),
+    ]
+    strings = ",\n".join(f"        StringStruct({k!r}, {v!r})" for k, v in fields)
+    content = (
+        "# UTF-8\n"
+        "VSVersionInfo(\n"
+        "  ffi=FixedFileInfo(\n"
+        f"    filevers={vt!r},\n"
+        f"    prodvers={vt!r},\n"
+        "    mask=0x3f,\n"
+        "    flags=0x0,\n"
+        "    OS=0x40004,\n"
+        "    fileType=0x1,\n"
+        "    subtype=0x0,\n"
+        "    date=(0, 0)\n"
+        "  ),\n"
+        "  kids=[\n"
+        "    StringFileInfo(\n"
+        "      [\n"
+        "        StringTable(\n"
+        "          '080404b0',\n"
+        "          [\n"
+        f"{strings}\n"
+        "          ])\n"
+        "      ]),\n"
+        "    VarFileInfo([VarStruct('Translation', [2052, 1200])])\n"
+        "  ]\n"
+        ")\n"
+    )
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
 def _prune_bundle(app_dir: Path) -> int:
     removed = 0
     for parts in PRUNE_DIRS:
@@ -145,10 +212,12 @@ def _make_portable_zip(app_dir: Path, zip_path: Path) -> None:
             if path.suffix.lower() in (".exe", ".dll", ".pyd"):
                 info = zf.getinfo(arcname)
                 info.external_attr = 0o755 << 16
+        # ZIP 注释写入作者与项目地址信息
+        zf.comment = f"{APP_TITLE} by {APP_AUTHOR} - {GITHUB_REPO_URL}".encode("utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="打包网络巡检工具为 Windows 目录版（并生成便携 zip）")
+    parser = argparse.ArgumentParser(description=f"打包 {APP_NAME} 为 Windows 目录版（并生成便携 zip）")
     parser.add_argument("--no-install", action="store_true", help="未安装 PyInstaller 时不自动 pip 安装")
     parser.add_argument("--skip-zip", action="store_true", help="只生成目录版，不生成便携 zip")
     parser.add_argument("--clean-only", action="store_true", help="仅清理旧构建产物，不执行打包")
@@ -181,11 +250,25 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="netinspect-build-") as tmp:
         staged_config = Path(tmp) / "config"
         _stage_config(staged_config)
+        version_file = write_version_file(Path(tmp) / "version_info.txt")
+        icon_args: list[str] = []
+        if ICON_FILE.is_file():
+            # exe 文件图标（--icon）
+            icon_args = ["--icon", str(ICON_FILE)]
+        asset_args: list[str] = []
+        for name in BUNDLED_ASSETS:
+            asset_path = ROOT / "assets" / name
+            if asset_path.is_file():
+                # 运行期 exe/窗口/关于页图标资源（assets/icon.ico、icon.png、icon_128.png、github.png）
+                asset_args += ["--add-data", _data_arg(asset_path, "assets")]
         cmd: list[str] = [
             sys.executable, "-m", "PyInstaller",
             "--noconfirm", "--clean", "--onedir", "--windowed",
             "--contents-directory", "_internal",
             "--name", BUILD_NAME,
+            *icon_args,
+            "--version-file", str(version_file),
+            *asset_args,
             "--paths", str(ROOT),
             "--collect-submodules", "netinspect",
             "--collect-submodules", "Crypto",
@@ -219,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
             stale.unlink()
     produced.replace(target_dir)
 
-    # 可执行文件统一命名为 网络巡检工具.exe（_internal 目录名保持不变）
+    # 可执行文件统一命名为 NetInspect <版本>.exe（_internal 目录名保持不变）
     produced_exe = target_dir / f"{BUILD_NAME}.exe"
     final_exe = target_dir / EXE_NAME
     if produced_exe.is_file():

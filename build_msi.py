@@ -3,17 +3,19 @@
 
 用法（在项目目录下，先执行 build_exe.py 生成 onedir 便携目录）：
     python build_msi.py
-    python build_msi.py --dir dist/netinspect-0.3.6-windows-x64
-    python build_msi.py --dir dist/netinspect-0.3.6-windows-x86
+    python build_msi.py --dir dist/NetInspect-0.3.7-windows-x64
+    python build_msi.py --dir dist/NetInspect-0.3.7-windows-x86
 
 说明：
 - 使用 Python 3.12 标准库 msilib 直接生成 MSI（Python 3.13 起移除 msilib，
   因此打包 MSI 请使用 Python 3.12 或更早版本；只使用 exe/msi 的用户无需 Python）。
 - 根据目录中 exe 的 PE 头自动识别 32/64 位，生成对应的 x86 / x64 安装包（两者 ProductCode、
   UpgradeCode、安装目录均独立，可分别安装，互不覆盖）。
-- 安装包把 onedir 目录（网络巡检工具.exe + _internal/ 全部运行时文件）直接安装到本机，
-  启动时无需解压到临时目录，启动速度与便携目录版一致（约 0.3~1 秒）。
-- 安装位置：%LOCALAPPDATA%\\Programs\\网络巡检工具（32 位为 网络巡检工具 (x86)）
+- 安装包把 onedir 目录（NetInspect <版本>.exe + _internal/ 全部运行时文件）直接安装到本机，
+  启动时无需解压到临时目录，启动速度与便携目录版一致（约 0.3~0.8 秒）。
+- 产品名/快捷方式：NetInspect 0.3.7（32 位为 NetInspect 0.3.7 (32 位)）；
+  安装位置：%LOCALAPPDATA%\\Programs\\NetInspect 0.3.7（32 位为 NetInspect 0.3.7 (x86)）；
+  发行者/联系信息/版权均写入作者 k1nga7 与 GitHub 仓库链接。
 - 自动创建开始菜单与桌面快捷方式，可在“设置 -> 应用”或 msiexec /x 中卸载。
 - 仅打包程序文件，不包含源码、.env、本地覆盖层、data、reports 或任何凭据。
 - Python 解释器、依赖库与 Tcl/Tk 均已内置在安装目录中，用户无需安装 Python 或 requirements.txt。
@@ -38,12 +40,20 @@ except ImportError as exc:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from netinspect import APP_NAME, TAGLINE, __version__  # noqa: E402
+from netinspect import (  # noqa: E402
+    APP_AUTHOR,
+    APP_NAME,
+    GITHUB_RELEASES_URL,
+    GITHUB_REPO_URL,
+    TAGLINE,
+    __version__,
+)
 
-MANUFACTURER = "K1nga7"
+MANUFACTURER = APP_AUTHOR  # 发行者/作者：k1nga7
 UPGRADE_BASE = "{8F3C2A71-6B4D-4E9A-9C2F-1A7D5E3B9C40}"
-EXE_NAME = f"{APP_NAME}.exe"
-RELEASE_PREFIX = "netinspect"
+APP_TITLE = f"{APP_NAME} {__version__}"  # 例如 NetInspect 0.3.7
+EXE_NAME = f"{APP_TITLE}.exe"            # 例如 NetInspect 0.3.7.exe
+RELEASE_PREFIX = APP_NAME                # 发布产物前缀 NetInspect
 _SHORT_OK = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'()-@^_`{}~")
 
 
@@ -117,10 +127,10 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
     if out_path.exists():
         out_path.unlink()
 
-    product_name = APP_NAME if is_x64 else f"{APP_NAME} (32 位)"
+    product_name = APP_TITLE if is_x64 else f"{APP_TITLE} (32 位)"
     upgrade_code = _guid(f"upgrade-code-{arch}")
     product_code = _guid(f"{APP_NAME}-{__version__}-{arch}")
-    install_dir_default = "NETINS~1|网络巡检工具" if is_x64 else "NETINS~2|网络巡检工具 (x86)"
+    install_dir_default = f"NETINS~1|{APP_TITLE}" if is_x64 else f"NETINS~2|{APP_TITLE} (x86)"
     component_attrs = 256 if is_x64 else 0  # msidbComponentAttributes64bit
 
     # 收集目录与文件
@@ -184,7 +194,7 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
             si.SetProperty(msilib.PID_TEMPLATE, "x64;1033" if is_x64 else "Intel;1033")
             si.SetProperty(msilib.PID_SUBJECT, product_name)
             si.SetProperty(msilib.PID_AUTHOR, MANUFACTURER)
-            si.SetProperty(msilib.PID_COMMENTS, TAGLINE)
+            si.SetProperty(msilib.PID_COMMENTS, f"{APP_TITLE} · {TAGLINE}")
             si.Persist()
             db.Commit()
         except Exception:
@@ -202,8 +212,12 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
             ("UpgradeCode", upgrade_code),
             ("ARPNOMODIFY", "1"),
             ("ARPNOREPAIR", "1"),
-            ("ARPCONTACT", MANUFACTURER),
-            ("ARPCOMMENTS", TAGLINE),
+            ("ARPCONTACT", f"{MANUFACTURER} ({GITHUB_REPO_URL})"),
+            ("ARPCOMMENTS", f"{APP_TITLE} · {TAGLINE} · 作者：{APP_AUTHOR}"),
+            ("ARPHELPLINK", GITHUB_REPO_URL),
+            ("ARPURLINFOABOUT", GITHUB_REPO_URL),
+            ("ARPURLUPDATEINFO", GITHUB_RELEASES_URL),
+            ("DisplayIcon", f"[INSTALLDIR]{EXE_NAME},0"),
             ("MSIINSTALLPERUSER", "1"),
             ("SecureCustomProperties", "OLDERVERSION;NEWERVERSION"),
         ])
@@ -241,7 +255,7 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
         ])
         msilib.add_data(db, "LaunchCondition", [
             ("Installed OR (VersionNT >= 601)", "需要 Windows 7 或更高版本。"),
-            ("NOT NEWERVERSION", "已安装相同或更高版本的网络巡检工具，请先在“应用和功能”中卸载后再安装。"),
+            ("NOT NEWERVERSION", f"已安装相同或更高版本的 {APP_NAME}，请先在“应用和功能”中卸载后再安装。"),
         ])
 
         # 标准执行序列
@@ -331,7 +345,7 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
         si.SetProperty(msilib.PID_TITLE, "Installation Database")
         si.SetProperty(msilib.PID_SUBJECT, product_name)
         si.SetProperty(msilib.PID_AUTHOR, MANUFACTURER)
-        si.SetProperty(msilib.PID_COMMENTS, TAGLINE)
+        si.SetProperty(msilib.PID_COMMENTS, f"{APP_TITLE} · {TAGLINE} · {GITHUB_REPO_URL}")
         si.Persist()
         db2.Commit()
     except Exception:
@@ -341,13 +355,13 @@ def build_msi(app_dir: Path, out_path: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="生成网络巡检工具 Windows 安装包 (MSI，目录版)")
+    parser = argparse.ArgumentParser(description=f"生成 {APP_TITLE} Windows 安装包 (MSI，目录版)")
     parser.add_argument(
         "--dir",
         default=str(ROOT / "dist" / release_dir_name("x64")),
-        help="build_exe.py 生成的目录版路径（默认 dist/netinspect-<版本>-windows-x64）",
+        help="build_exe.py 生成的目录版路径（默认 dist/NetInspect-<版本>-windows-x64）",
     )
-    parser.add_argument("--out", default="", help="输出 MSI 路径（默认 dist/netinspect-<版本>-windows-<架构>.msi）")
+    parser.add_argument("--out", default="", help="输出 MSI 路径（默认 dist/NetInspect-<版本>-windows-<架构>.msi）")
     args = parser.parse_args(argv)
     app_dir = Path(args.dir)
     exe_path = app_dir / EXE_NAME

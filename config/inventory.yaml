@@ -25,13 +25,20 @@ zabbix:
   ssh_db_fallback: true
   ssh_device_id: hq-monitor
   db_conf: /etc/zabbix/zabbix_server.conf
+  # 数据库类型：auto 自动识别（优先 mysql/mariadb 客户端，失败再尝试 psql）；可选 mysql / postgres
+  # 支持 MySQL 5.5+/5.7/8.x、MariaDB 10.x/11.x、PostgreSQL/TimescaleDB
+  db_type: auto
   db_timeout: 45
   timeout: 20
-  # 只读取以下网段的主机（示例使用 RFC 5737 文档网段，请按实际环境修改）
+  # 只读取接口 IP 命中以下网段的主机；默认包含常用内网网段（10/8、172.16/12、192.168/16）与回环地址，
+  # 前两条为 RFC 5737 文档网段（对应示例资产）。实际环境可增删；其它内网网段务必一并加入，并用排除关键字过滤 IDC
   include_networks:
     - 192.0.2.0/24
     - 198.51.100.0/24
     - 127.0.0.0/8
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
   exclude_name_keywords:
     - IDC
     - excluded-host

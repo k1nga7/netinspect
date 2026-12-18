@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, TAGLINE, __version__
+from . import APP_NAME, APP_TITLE, TAGLINE, __version__
 from .paths import app_root
 from .vendors import is_network_os
 
@@ -60,7 +60,7 @@ class InspectApp:
         self.region_checks: dict[str, Any] = {}
         self.region_order: list[str] = []
 
-        root.title(f"{APP_NAME} v{__version__} · netinspect")
+        root.title(APP_TITLE)
         root.geometry("1000x720")
         root.minsize(880, 620)
         root.configure(bg="#f4f6fa")
@@ -68,7 +68,7 @@ class InspectApp:
         header = tk.Frame(root, bg="#1e3a8a", height=84)
         header.pack(fill="x")
         header.pack_propagate(False)
-        tk.Label(header, text=f"{APP_NAME}  v{__version__}", bg="#1e3a8a", fg="#ffffff",
+        tk.Label(header, text=APP_TITLE, bg="#1e3a8a", fg="#ffffff",
                  font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w", padx=22, pady=(10, 0))
         tk.Label(header, text=TAGLINE,
                  bg="#1e3a8a", fg="#c7d2fe", font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=23)
@@ -91,14 +91,18 @@ class InspectApp:
         self.tab_ignore = SuppressionTab(self.notebook, self)
         self.notebook.add(self.tab_ignore, text="  忽略项  ")
 
-        self.tab_help = ttk.Frame(self.notebook, padding=16)
-        self.notebook.add(self.tab_help, text="  说明  ")
-        self._build_help_tab()
+        from .gui_about import AboutTab
+
+        self.tab_about = AboutTab(self.notebook, self)
+        self.notebook.add(self.tab_about, text="  关于  ")
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self._refresh_buttons()
-        self._append(f"欢迎使用{APP_NAME} v{__version__}。勾选巡检区域后点击“开始巡检”，将并发采集所选区域的启用资产（含监控汇总）；未选择区域时默认巡检全部启用主机。\n")
+        self._append(f"欢迎使用 {APP_TITLE}。勾选巡检区域后点击“开始巡检”，将并发采集所选区域的启用资产（含监控汇总）；未选择区域时默认巡检全部启用主机。\n")
         self.root.after(120, self._poll_queue)
+        # 后台检查 GitHub Releases 是否有新版本（仅只读查询并提示；可用 NETINSPECT_NO_UPDATE_CHECK=1 关闭）
+        if os.environ.get("NETINSPECT_NO_UPDATE_CHECK", "").strip().lower() not in ("1", "true", "yes", "on"):
+            self.root.after(1000, self._auto_check_update)
 
     # ------------------------------------------------------------------
     def _build_inspect_tab(self) -> None:
@@ -170,41 +174,6 @@ class InspectApp:
 
         tk.Label(main, text="凭据可使用环境变量 / 本地加密密码 / 会话文件（Xshell、MobaXterm、SecureCRT）；报告中不含任何登录密码，配置差异敏感行已脱敏。",
                  bg="#f4f6fa", fg="#6b7280", font=("Microsoft YaHei UI", 8), anchor="w").pack(fill="x", pady=(6, 0))
-
-    def _build_help_tab(self) -> None:
-        tk = self.tk
-        text = (
-            f"{APP_NAME} v{__version__} 使用说明\n"
-            f"{TAGLINE}\n\n"
-            "1. 巡检：在首页勾选巡检区域（可多选；默认勾选第一个区域，其余默认不勾选；未选择区域时显示“共计 N 台主机”并巡检全部启用主机），\n"
-            "   点击“开始巡检”。资产启用/停用后，首页的区域台数会自动更新。\n"
-            "   巡检结果生成中文 HTML / JSON / CSV，保存在 reports 目录，并自动更新 latest.html。\n\n"
-            "2. 资产管理：可新增、编辑、批量删除（按住 Ctrl / Shift 多选）、恢复删除、管理区域、启用/停用、\n"
-            "   一键读取会话文件（勾选 Xshell 7 / MobaXterm / SecureCRT，自动读取本机会话并导入）、导入资产（CSV / YAML）。\n"
-            "   新增/编辑时直接填写“密码 + 会话文件（可选）”：密码掩码输入，仅以加密形式保存在本机配置文件中，\n"
-            "   不会明文显示或写入报告；导入 CSV 模板时可直接填写 password 列，导入时自动加密存储。\n"
-            "   图形界面的修改写入 config/inventory.local.yaml，不修改带注释的基础清单；基础资产删除后可恢复。\n\n"
-            "2.1 监控汇总：独立“监控汇总”标签页可只读对接 Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD。\n"
-            "   Zabbix：先在“资产管理”添加 Zabbix 服务器资产（主机、SSH 用户名、密码/会话文件），再到“监控汇总 → Zabbix”填写\n"
-            "   API 地址、可选 API Token（本地加密保存）或启用 SSH 只读数据库回退并选择该服务器资产，设置网段白名单与排除关键字。\n"
-            "   Prometheus / Grafana / Nagios / Nightingale / WGCLOUD：在对应子页填写服务地址、Token 或登录凭据后保存。\n"
-            "   被监控对象由各监控平台自身维护，本工具仅只读拉取；Zabbix 主机可在资产编辑中填写“Zabbix 主机名”与 SSH 巡检对象关联。\n"
-            "   首页“包含监控汇总”复选框控制本次巡检是否读取所有监控汇总，取消勾选即跳过。\n\n"
-            "3. 巡检区域：可在“资产管理 → 管理区域…”中自建区域（字母、数字、汉字、-、_，最长 16 位）；\n"
-            "   区域下仍有资产时不能删除该区域，需先把资产改到其他区域。\n\n"
-            "4. 忽略项：对已确认正常的发现项设置忽略规则，命中后不计入异常统计与健康状态，\n"
-            "   报告中会单独列出“已忽略项”及原因。rule_id 支持 * 或前缀通配（如 linux.disk.*）。\n\n"
-            "5. 凭据优先级：环境变量 / .env > 本地加密存储（资产中填写的密码）> 会话文件（Xshell / MobaXterm / SecureCRT）> 交互输入。\n"
-            "   工具只执行只读命令，不会连接 IDC 生产设备。\n\n"
-            "6. 清理旧记录：仅保留最新一次巡检报告与历史快照，删除旧报告目录、旧历史记录、缓存与 .bak 备份。\n"
-            "   配置差异展示最近一次网络设备配置变化（敏感行已脱敏）；历史记录可双击打开对应报告。\n\n"
-            "命令行同样可用：netinspect run --region HQ --open / netinspect gui / netinspect check / netinspect cleanup\n"
-        )
-        box = tk.Text(self.tab_help, bg="#ffffff", fg="#1f2937", relief="flat", wrap="word",
-                      font=("Microsoft YaHei UI", 10), padx=16, pady=12)
-        box.insert("1.0", text)
-        box.configure(state="disabled")
-        box.pack(fill="both", expand=True)
 
     def _count_enabled(self, region: str) -> int:
         return self._counts_by_region().get(str(region).upper(), 0)
@@ -300,6 +269,34 @@ class InspectApp:
             self.tab_monitoring.refresh()
         elif current == 3:
             self.tab_ignore.refresh()
+        elif current == 4:
+            self.tab_about.ensure_auto_check()
+
+    def _auto_check_update(self) -> None:
+        try:
+            self.tab_about.start_update_check(manual=False)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def on_update_found(self, info: dict[str, Any], manual: bool = False) -> None:
+        """后台检查到新版本时的提示（仅提示并询问是否打开 GitHub 发布页，不自动下载/安装）。"""
+        latest = str(info.get("latest") or info.get("tag") or "").lstrip("vV")
+        current = str(info.get("current") or __version__)
+        url = str(info.get("url") or "")
+        self._append(f"发现新版本 v{latest}（当前 v{current}）：可在“关于”页查看并前往 GitHub 下载。")
+        if manual or not url:
+            return
+        from tkinter import messagebox
+
+        try:
+            if messagebox.askyesno(
+                "发现新版本",
+                f"检测到 {APP_NAME} 新版本 v{latest}（当前 v{current}）。\n\n"
+                f"{info.get('name') or ''}\n\n是否打开 GitHub 发布页查看更新？",
+            ):
+                webbrowser.open(url)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _ensure_monitoring_tab(self) -> None:
         if self.tab_monitoring is not None:
@@ -688,9 +685,17 @@ def main() -> int:
         return 3
     root = tk.Tk()
     try:
+        from .paths import bundle_dir
+
+        icon_path = bundle_dir() / "assets" / "icon.ico"
+        if icon_path.is_file():
+            root.iconbitmap(default=str(icon_path))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         InspectApp(root)
     except Exception as exc:  # noqa: BLE001
-        messagebox.showerror("网络巡检工具", f"启动失败：{exc}")
+        messagebox.showerror(APP_TITLE, f"启动失败：{exc}")
         root.destroy()
         return 3
     root.mainloop()

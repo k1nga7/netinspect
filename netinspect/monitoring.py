@@ -13,6 +13,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 TOOL_ORDER = ("prometheus", "grafana", "nagios", "nightingale", "wgcloud")
+# Zabbix 监控网段白名单默认值：常用内网网段 + 回环地址（IDC/公网主机仍由排除关键字与白名单过滤）
+DEFAULT_ZABBIX_INCLUDE_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 TOOL_META: dict[str, dict[str, Any]] = {
     "prometheus": {
         "label": "Prometheus",
@@ -99,17 +101,34 @@ def resolve_tool_secret(cfg: dict[str, Any], enc_key: str, env_key: str) -> str:
     return ""
 
 
-def _get_json(url: str, cfg: dict[str, Any], timeout: int | None = None) -> Any:
+def _as_bool(value: Any, default: bool = True) -> bool:
+    """把 YAML/GUI 读到的布尔值或字符串（false/0/no/off）统一转换为 bool。"""
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("0", "false", "no", "off", ""):
+            return False
+        if text in ("1", "true", "yes", "on"):
+            return True
+        return default
+    if value is None:
+        return default
+    return bool(value)
+
+
+def _get_json(url: str, cfg: dict[str, Any], timeout: int | None = None,
+              extra_headers: dict[str, str] | None = None) -> Any:
     import requests
 
     headers = {"Accept": "application/json", "User-Agent": "netinspect-monitoring/0.3"}
     token = resolve_tool_secret(cfg, "token_enc", "token_env")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    if extra_headers:
+        headers.update(extra_headers)
     username = str(cfg.get("username") or "").strip()
     password = resolve_tool_secret(cfg, "password_enc", "password_env")
     auth = (username, password) if username and password else None
-    verify = bool(cfg.get("verify_ssl", True))
+    verify = _as_bool(cfg.get("verify_ssl", True), True)
     tmo = int(timeout or cfg.get("timeout", 15) or 15)
     tmo = max(1, tmo)
     try:
@@ -210,7 +229,7 @@ def discover_zabbix_api(url: str, cfg: dict[str, Any] | None = None) -> str | No
     except Exception:  # noqa: BLE001
         return None
     timeout = max(1, min(int(cfg.get("timeout", 15) or 15), 6))
-    verify = bool(cfg.get("verify_ssl", True))
+    verify = _as_bool(cfg.get("verify_ssl", True), True)
     payload = {"jsonrpc": "2.0", "method": "apiinfo.version", "params": {}, "id": 1}
     for cand in zabbix_api_candidates(url):
         try:
@@ -403,32 +422,47 @@ _NAME_KEYS = ("host_name", "hostname", "host", "name", "instance", "target", "se
 
 
 def _extract_entities(data: Any, *, nagios: bool = False) -> tuple[int | None, list[dict[str, Any]]]:
-    """在任意 JSON 中寻找最像“主机/服务/告警列表”的字典数组，返回 (总数, 异常项列表)。
+    """在任意 JSON 中寻找最像“主机/服务/告警列表”的字典集合，返回 (总数, 异常项列表)。
 
+    兼容两种常见结构：
+    - 数组：{"data": {"list": [ {...}, ... ]}}
+    - 以 ID 为键的映射（Nagios Core statusjson.cgi 的 servicelist/hostlist 等）：{"data": {"servicelist": {"1001": {...}, ...}}}
+    优先选择同时含名称与状态字段的集合；若列表只有主机名称字段（部分夜莺/WGCLOUD 主机列表无状态字段），仍统计总数。
     nagios=True 时按 Nagios 状态码语义处理：0=OK，1=WARNING，2=CRITICAL，3=UNKNOWN。
     """
-    candidates: list[tuple[int, list[dict[str, Any]]]] = []
+    candidates: list[tuple[int, int, list[dict[str, Any]]]] = []
+
+    def consider(dicts: list[dict[str, Any]]) -> None:
+        if not dicts:
+            return
+        need = max(1, (len(dicts) + 1) // 2)
+        has_name = sum(1 for x in dicts if any(k in x for k in _NAME_KEYS))
+        has_state = sum(1 for x in dicts if any(k in x for k in _STATE_KEYS))
+        if has_name < need:
+            return
+        # 优先级 1：多数条目有状态字段（标准主机/服务/告警列表）；优先级 0：仅名称列表（如部分主机清单接口）
+        candidates.append((1 if has_state >= need else 0, len(dicts), dicts))
 
     def walk(obj: Any) -> None:
         if isinstance(obj, dict):
-            # {"data": {"list": [...]}, "total": N} 形式
+            dicts = [x for x in obj.values() if isinstance(x, dict)]
+            if dicts and len(dicts) >= max(1, (len(obj) + 1) // 2):
+                consider(dicts)
+            # {"data": {"list": [...]} } 形式
             for v in obj.values():
                 walk(v)
         elif isinstance(obj, list):
             dicts = [x for x in obj if isinstance(x, dict)]
-            if dicts and len(dicts) >= max(1, len(obj) // 2):
-                has_name = sum(1 for x in dicts if any(k in x for k in _NAME_KEYS))
-                has_state = sum(1 for x in dicts if any(k in x for k in _STATE_KEYS))
-                if has_name >= len(dicts) // 2 and has_state >= len(dicts) // 2:
-                    candidates.append((len(dicts), dicts))
+            if dicts and len(dicts) >= max(1, (len(obj) + 1) // 2):
+                consider(dicts)
             for x in obj:
                 walk(x)
 
     walk(data)
     if not candidates:
         return None, []
-    candidates.sort(key=lambda t: t[0], reverse=True)
-    total, entries = candidates[0]
+    candidates.sort(key=lambda t: (t[0], t[1]), reverse=True)
+    _prio, total, entries = candidates[0]
     problems: list[dict[str, Any]] = []
     seen: set[str] = set()
     for e in entries:
@@ -490,10 +524,16 @@ def _generic_collect(tool: str, cfg: dict[str, Any], default_path: str, require_
             add(base)
         if path:
             add(f"{_url_norm(raw_url).rstrip('/')}/{path.lstrip('/')}")
+    extra_headers: dict[str, str] | None = None
+    if tool == "nightingale":
+        # 夜莺部分版本使用 X-User-Token 认证；同时保留 Authorization: Bearer，兼容不同版本
+        tok = resolve_tool_secret(cfg, "token_enc", "token_env")
+        if tok:
+            extra_headers = {"X-User-Token": tok}
     last_err = ""
     for url in candidate_urls:
         try:
-            data = _get_json(url, cfg)
+            data = _get_json(url, cfg, extra_headers=extra_headers)
         except MonitorError as exc:
             last_err = str(exc)
             if str(exc).startswith("无法连接"):

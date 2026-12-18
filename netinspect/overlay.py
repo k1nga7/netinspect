@@ -162,7 +162,7 @@ def save_overlay(path: str | Path, data: dict[str, Any]) -> Path:
         payload["zabbix"] = data["zabbix"]
     if isinstance(data.get("monitoring"), dict) and data.get("monitoring"):
         payload["monitoring"] = data["monitoring"]
-    text = ("# 由网络巡检工具图形界面自动生成，可手工编辑。\n"
+    text = ("# 由 NetInspect 图形界面自动生成，可手工编辑。\n"
             "# regions 为自定义区域；devices 按 id 覆盖基础清单或新增；deleted_devices 为软删除的基础资产。\n"
             "# password_enc 为加密后的登录密码密文，请勿手工改成明文；zabbix / monitoring 中的 token_enc、password_enc 为加密密文。\n"
             + yaml.safe_dump(payload, allow_unicode=True, sort_keys=False))

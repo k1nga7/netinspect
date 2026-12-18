@@ -542,7 +542,7 @@ class MultiVendorParserTests(unittest.TestCase):
 
 class ZabbixDbTests(unittest.TestCase):
     def test_whitelist_query_and_parse(self):
-        from netinspect.zabbix import build_zabbix_db_query, parse_zabbix_db_output
+        from netinspect.zabbix import build_remote_db_query_command, build_zabbix_db_query, parse_zabbix_db_output
         zcfg = {
             "include_networks": ["192.0.2.0/24", "198.51.100.0/24", "127.0.0.0/8"],
             "exclude_name_keywords": ["IDC", "示例排除主机"],
@@ -555,6 +555,16 @@ class ZabbixDbTests(unittest.TestCase):
         self.assertIn("###HOSTS", sql)
         self.assertNotIn("UPDATE ", sql.upper())
         self.assertNotIn("DELETE ", sql.upper())
+        # 大小写不敏感关键词匹配：LOWER(...) LIKE，不依赖 MySQL/MariaDB 各版本 REGEXP 的大小写/引擎差异
+        self.assertIn("LOWER(CONCAT(it.key_,' ',it.name)) LIKE '%cpu%'", sql)
+        self.assertIn("LIKE '%health%'", sql)
+        self.assertIn("LIKE '%fanspeed%'", sql)
+        self.assertNotIn("REGEXP", sql)
+        # 不再依赖 JSON_OBJECT（兼容旧版 MySQL/MariaDB）与全局 LIMIT 800
+        self.assertNotIn("JSON_OBJECT", sql)
+        self.assertNotIn("LIMIT 800", sql)
+        self.assertIn("ORDER BY it.hostid, it.itemid", sql)
+        self.assertIn("COALESCE(CAST(CASE it.value_type", sql)
         out = "\n".join([
             "###HOSTS",
             '{"hostid": 10795, "host": "Demo-SW", "name": "核心交换机", "status": 0, "iftype": 2, "main": 1, "ip": "198.51.100.2", "port": "161", "available": 1, "error": ""}',
@@ -572,6 +582,157 @@ class ZabbixDbTests(unittest.TestCase):
         self.assertEqual(problems[0]["hosts"][0]["name"], "核心交换机")
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["lastvalue"], "4.0")
+
+        # MySQL/MariaDB 路径：TSV 输出解析（含 mysql -B 转义字段与空值跳过）
+        tsv_out = "\n".join([
+            "###HOSTS",
+            "10795\tDemo-SW\t核心交换机\t0\t2\t1\t198.51.100.2\t161\t1\t\t5",
+            "###PROBLEMS",
+            "113802\t10795\t接口降速\t1\t1780000000\t0",
+            "999999\t99999\t非白名单主机事件\t5\t1780000000\t0",
+            "###ITEMS",
+            "10795\t1\tMPU Board 0: CPU utilization\tsystem.cpu.util[hwEntityCpuUsage.1]\t%\t0\t0\t\t1780000005\t4.0",
+            "10795\t2\t无值监控项\ticmpping\t\t3\t0\t\t\t",
+            "10795\t3\tLine1\\nLine2\tsome.key\\twithtab\t℃\t0\t0\t\t1780000006\t12.5",
+        ])
+        hosts2, problems2, items2 = parse_zabbix_db_output(tsv_out)
+        self.assertEqual(len(hosts2), 1)
+        self.assertEqual(hosts2[0]["interfaces"][0]["ip"], "198.51.100.2")
+        self.assertEqual(hosts2[0]["interfaces"][0]["port"], "161")
+        self.assertEqual(hosts2[0]["status"], "0")
+        self.assertEqual(len(problems2), 1)
+        self.assertEqual(problems2[0]["name"], "接口降速")
+        self.assertEqual(len(items2), 2)
+        self.assertEqual((items2[0]["lastvalue"], items2[0]["lastclock"]), ("4.0", "1780000005"))
+        self.assertEqual(items2[1]["name"], "Line1\nLine2")
+        self.assertEqual(items2[1]["key_"], "some.key\twithtab")
+        self.assertEqual(items2[1]["units"], "℃")
+
+        # PostgreSQL/TimescaleDB 方言：json_build_object + 纯数值 IP 范围判断，且避免对 json 做 DISTINCT
+        pg_sql = build_zabbix_db_query(zcfg, dialect="postgres")
+        self.assertIn("json_build_object", pg_sql)
+        self.assertIn("split_part(i.ip,'.',1)::bigint*16777216", pg_sql)
+        self.assertIn("CASE WHEN i.ip ~ '^[0-9]{1,3}([.][0-9]{1,3}){3}$'", pg_sql)
+        self.assertIn("LOWER(COALESCE(it.key_,'') || ' ' || COALESCE(it.name,'')) LIKE '%cpu%'", pg_sql)
+        self.assertIn("LOWER(COALESCE(h.name,'') || ' ' || COALESCE(h.host,'')) NOT LIKE '%idc%'", pg_sql)
+        self.assertNotIn("INET_ATON", pg_sql)
+        self.assertNotIn("JSON_OBJECT", pg_sql)
+        self.assertNotIn("REGEXP", pg_sql)
+        self.assertNotIn("LIMIT 800", pg_sql)
+        self.assertIn("SELECT DISTINCT p.eventid, h.hostid", pg_sql)
+        self.assertNotIn("DISTINCT json_build_object", pg_sql)
+        # 关键字中的单引号转义，避免 SQL 注入/语法错误
+        inj_sql = build_zabbix_db_query({"include_networks": ["10.0.0.0/8"], "exclude_name_keywords": ["a'b"]})
+        self.assertIn("'%a''b%'", inj_sql)
+
+        # 远端命令：SQL 通过 base64 stdin，密码仅通过环境变量传入
+        cmd_mysql = build_remote_db_query_command(
+            {"db_conf": "/etc/zabbix/zabbix_server.conf", "db_type": "mysql"}, "SELECT 1;\nSELECT '中文';", "mysql")
+        self.assertIn('MYSQL_PWD="$DBPASS"', cmd_mysql)
+        self.assertIn('MYSQL_BIN=$(command -v mariadb || command -v mysql)', cmd_mysql)
+        self.assertIn("--default-character-set=utf8mb4", cmd_mysql)
+        self.assertIn('if [ -n "$DBHOST" ] && [ "$DBHOST" != "localhost" ]', cmd_mysql)
+        self.assertIn('-D "${DBNAME:-zabbix}"', cmd_mysql)
+        self.assertNotIn("SELECT 1;", cmd_mysql)
+        import base64 as _b64
+        import re as _re
+        payload = _re.search(r"printf '%s' '([A-Za-z0-9+/=]+)' \| base64 -d", cmd_mysql)
+        self.assertIsNotNone(payload)
+        self.assertEqual(_b64.b64decode(payload.group(1)).decode("utf-8"), "SELECT 1;\nSELECT '中文';")
+        cmd_pg = build_remote_db_query_command(
+            {"db_conf": "/etc/zabbix/zabbix_server.conf", "db_type": "postgres"}, "SELECT '中文';", "postgres")
+        self.assertIn('PGPASSWORD="$DBPASS"', cmd_pg)
+        self.assertIn("PGCLIENTENCODING=UTF8", cmd_pg)
+        self.assertIn("ON_ERROR_STOP=1", cmd_pg)
+        self.assertIn('"$PSQL_BIN" -X -q -A -t', cmd_pg)
+        self.assertIn('-U "$DBUSER" -d "${DBNAME:-zabbix}"', cmd_pg)
+        self.assertNotIn("MYSQL_PWD", cmd_pg)
+        payload_pg = _re.search(r"printf '%s' '([A-Za-z0-9+/=]+)' \| base64 -d", cmd_pg)
+        self.assertIsNotNone(payload_pg)
+        self.assertEqual(_b64.b64decode(payload_pg.group(1)).decode("utf-8"), "SELECT '中文';")
+
+    def test_zabbix_db_client_detection_and_dialect_selection(self):
+        from netinspect.zabbix import (
+            ZabbixError,
+            _normalize_db_dialect,
+            parse_available_db_clients,
+            select_db_dialects,
+        )
+
+        self.assertEqual(parse_available_db_clients("CLIENT_MYSQL\nCLIENT_POSTGRES\n"), ["mysql", "postgres"])
+        self.assertEqual(parse_available_db_clients(""), [])
+        self.assertEqual(_normalize_db_dialect("PostgreSQL"), "postgres")
+        self.assertEqual(_normalize_db_dialect("mariadb"), "mysql")
+        self.assertEqual(_normalize_db_dialect(""), "auto")
+        self.assertEqual(select_db_dialects("auto", ["postgres"]), ["postgres"])
+        self.assertEqual(select_db_dialects("auto", ["mysql", "postgres"]), ["mysql", "postgres"])
+        self.assertEqual(select_db_dialects("mysql", ["mysql", "postgres"]), ["mysql"])
+        self.assertEqual(select_db_dialects("postgres", ["mysql", "postgres"]), ["postgres"])
+        with self.assertRaises(ZabbixError):
+            select_db_dialects("postgres", ["mysql"])
+        with self.assertRaises(ZabbixError):
+            select_db_dialects("auto", [])
+
+    def test_zabbix_whitelist_defaults_items_priority_and_filter_note(self):
+        from netinspect.monitoring import DEFAULT_ZABBIX_INCLUDE_NETWORKS
+        from netinspect.zabbix import (
+            _build_zabbix_result,
+            _configured_networks,
+            _item_priority,
+            _sql_whitelist,
+            build_zabbix_db_query,
+            zabbix_filter_note,
+        )
+
+        # 未配置白名单时使用常用内网网段默认值（仍排除公网与排除关键字主机）
+        self.assertEqual(_configured_networks({}), list(DEFAULT_ZABBIX_INCLUDE_NETWORKS))
+        self.assertEqual(DEFAULT_ZABBIX_INCLUDE_NETWORKS,
+                         ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"))
+        default_sql = build_zabbix_db_query({})
+        self.assertIn("INET_ATON(i.ip) BETWEEN 167772160 AND 184549375", default_sql)  # 10.0.0.0/8
+        self.assertIn("INET_ATON(i.ip) BETWEEN 3232235520 AND 3232301055", default_sql)  # 192.168.0.0/16
+        self.assertIn("INET_ATON(i.ip) BETWEEN 2130706432 AND 2147483647", default_sql)  # 127.0.0.0/8
+        # 显式配置优先
+        self.assertTrue(_sql_whitelist({"include_networks": ["192.0.2.0/24"]}).startswith("(INET_ATON(i.ip)"))
+
+        # 关键指标排序：标量读数/利用率 > 单值健康状态 > 索引传感器状态 / 接口计数 > 其他
+        self.assertEqual(_item_priority("h3cInletTempReading", "h3cInletTempReading"), 0)
+        self.assertEqual(_item_priority("system.cpu.util[snmp]", "CPU utilization"), 0)
+        self.assertEqual(_item_priority("h3cCPUHealthStatus[0]", "h3cCPUHealthStatus[0]"), 1)
+        self.assertEqual(_item_priority("FANSpeed[0]", "FAN_[0]_Speed"), 2)
+        self.assertEqual(_item_priority("MemStatus[5]", "Mem_[5]_Status"), 3)
+        self.assertEqual(_item_priority("TempSensorStatus[42]", "TempSensor_[42]_Status"), 3)
+        self.assertEqual(_item_priority("ifHCInOctets[1]", "Interface 1 traffic"), 2)
+        self.assertEqual(_item_priority("sysUpTime", "System uptime"), 0)
+
+        # 报告中显示生效的读取范围说明
+        note = zabbix_filter_note({"include_networks": ["198.51.100.0/24"], "exclude_name_keywords": ["IDC"]})
+        self.assertIn("扫描范围（内网网段）：198.51.100.0/24", note)
+        self.assertIn("排除主机名关键字：IDC", note)
+        self.assertIn("范围外或命中排除关键字的主机未读取，也未统计其数量", note)
+
+        # 多主机数据构建：每台主机都能拿到自己的关键指标，且读数优先于大量状态索引
+        raw_hosts = [
+            {"hostid": "1", "host": "192.0.2.15", "name": "Server01--Lab", "status": "0",
+             "interfaces": [{"ip": "192.0.2.15", "port": "161", "type": "2", "main": "1", "available": "1"}]},
+            {"hostid": "2", "host": "198.51.100.80", "name": "Demo-NAS", "status": "0",
+             "interfaces": [{"ip": "198.51.100.80", "port": "161", "type": "2", "main": "1", "available": "1"}]},
+        ]
+        raw_items = [
+            {"hostid": "1", "itemid": "11", "key_": "MemStatus[5]", "name": "Mem_[5]_Status",
+             "lastvalue": "0", "units": "", "lastclock": "1780000000", "value_type": "3"},
+            {"hostid": "1", "itemid": "12", "key_": "h3cInletTempReading", "name": "h3cInletTempReading",
+             "lastvalue": "22", "units": "", "lastclock": "1780000000", "value_type": "3"},
+            {"hostid": "2", "itemid": "21", "key_": "system.cpu.util[snmp,0]", "name": "CPU utilization",
+             "lastvalue": "0.46", "units": "%", "lastclock": "1780000000", "value_type": "0"},
+        ]
+        res = _build_zabbix_result({"max_items_per_host": 2}, [], raw_hosts, [], raw_items,
+                                   source="ssh_db", source_label="db")
+        self.assertEqual(res["host_count"], 2)
+        by_name = {h["name"]: h for h in res["hosts"]}
+        self.assertEqual([i["key"] for i in by_name["Server01--Lab"]["items"]],
+                         ["h3cInletTempReading", "MemStatus[5]"])
+        self.assertEqual([i["key"] for i in by_name["Demo-NAS"]["items"]], ["system.cpu.util[snmp,0]"])
 
 
 class HistoryAndReportTests(unittest.TestCase):
@@ -612,7 +773,7 @@ class HistoryAndReportTests(unittest.TestCase):
             self.assertIn("网络自动化巡检报告", html)
             self.assertIn("测试Linux", html)
             self.assertIn("网络设备/服务器 · 只读巡检 —— by: K1nga7", html)
-            self.assertIn("v0.3.6", html)
+            self.assertIn("v0.3.7", html)
             self.assertNotIn("OpenVPN", html)
             self.assertTrue(Path(paths["csv"]).is_file())
             self.assertTrue(Path(paths["json"]).is_file())
@@ -1072,6 +1233,152 @@ class MonitoringCollectorTests(unittest.TestCase):
         self.assertEqual(bad["error_count"], 1)
         self.assertIn("HTTP 500", next(t for t in bad["tools"] if t["tool"] == "prometheus")["message"])
 
+    def test_monitoring_platforms_http_integration(self):
+        """本地 HTTP 模拟服务联调五个监控平台（含真实 Nagios 字典结构、页面地址识别、认证头与降级路径）。"""
+        import json as _json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qs, urlsplit
+
+        reqs = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, code, payload, ctype="application/json"):
+                if isinstance(payload, bytes):
+                    body = payload
+                elif isinstance(payload, str):
+                    body = payload.encode("utf-8")
+                else:
+                    body = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                u = urlsplit(self.path)
+                qs = parse_qs(u.query)
+                path = u.path
+                reqs.append((path, qs, {k.lower(): v for k, v in self.headers.items()}))
+                if path == "/prom/graph":
+                    return self._send(200, "<html>graph</html>", "text/html")
+                if path == "/prom/api/v1/targets":
+                    return self._send(200, {"status": "success", "data": {"activeTargets": [
+                        {"labels": {"job": "node", "instance": "10.0.0.1:9100"}, "health": "up"},
+                        {"labels": {"job": "switch", "instance": "10.0.0.2:9116"}, "health": "down",
+                         "lastError": "connection refused"},
+                    ]}})
+                if path == "/prom/api/v1/alerts":
+                    return self._send(200, {"status": "success", "data": {"alerts": [
+                        {"state": "firing", "labels": {"alertname": "CpHigh", "severity": "critical"},
+                         "annotations": {"summary": "CPU 过高"}, "activeAt": "2026-12-18T00:00:00Z"},
+                    ]}})
+                if path == "/grafana/login":
+                    return self._send(200, "<html>login</html>", "text/html")
+                if path == "/grafana/api/health":
+                    return self._send(200, {"database": "ok", "version": "11.2.0"})
+                if path == "/grafana/api/search":
+                    if qs.get("type") != ["dash-db"]:
+                        return self._send(400, {"message": "bad query"})
+                    return self._send(200, [{"title": "d1"}, {"title": "d2"}])
+                if path == "/grafana/api/alertmanager/grafana/api/v2/alerts":
+                    return self._send(404, {"message": "not found"})
+                if path == "/grafana/api/alerts":
+                    return self._send(200, [{"state": "alerting", "name": "DiskFull", "severity": "critical"}])
+                if path == "/nagios/cgi-bin/status.cgi":
+                    return self._send(200, "<html>nagios</html>", "text/html")
+                if path == "/nagios/cgi-bin/statusjson.cgi":
+                    if qs.get("query") != ["servicelist"] or qs.get("formatoptions") != ["json"]:
+                        return self._send(400, {"error": "bad query"})
+                    # Nagios Core statusjson.cgi：servicelist 是以 ID 为键的字典（不是数组）
+                    return self._send(200, {"query": {"query_name": "servicelist"}, "data": {"servicelist": {
+                        "1001": {"host_name": "sw1", "service_description": "PING", "current_state": 0},
+                        "1002": {"host_name": "sw2", "service_description": "HTTP", "current_state": 2,
+                                 "plugin_output": "CRITICAL"},
+                        "1003": {"host_name": "sw3", "service_description": "SSH", "current_state": 1},
+                        "1004": {"host_name": "sw4", "service_description": "DISK", "current_state": 3},
+                    }}})
+                if path == "/api/n9e/self/status":
+                    return self._send(200, {"dat": {"list": [
+                        {"hostname": "n9e-h1", "status": "online"},
+                        {"hostname": "n9e-h2", "status": "offline"},
+                    ]}})
+                if path == "/api/n9e/hosts":
+                    return self._send(200, {"dat": {"list": [{"hostname": "a"}, {"hostname": "b"}]}})
+                if path == "/api/host/list":
+                    return self._send(200, {"code": 200, "data": {"hosts": [
+                        {"hostname": "wg-h1", "status": "up"},
+                        {"hostname": "wg-h2", "status": "down"},
+                    ]}})
+                return self._send(404, "<html>404</html>", "text/html")
+
+        from netinspect.monitoring import (
+            collect_grafana, collect_nagios, collect_nightingale, collect_prometheus,
+            collect_wgcloud, test_connection,
+        )
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = srv.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            old_tok = os.environ.pop("TEST_PROM_HTTP", None)
+            os.environ["TEST_PROM_HTTP"] = "tok-prom"
+            try:
+                pro = collect_prometheus({"url": f"{base}/prom/graph", "token_env": "TEST_PROM_HTTP"})
+            finally:
+                os.environ.pop("TEST_PROM_HTTP", None)
+                if old_tok is not None:
+                    os.environ["TEST_PROM_HTTP"] = old_tok
+            self.assertEqual((pro["status"], pro["url"], pro["target_count"], pro["problem_count"]),
+                             ("ok", f"{base}/prom", 2, 2))
+            self.assertTrue(any(p["severity"] == "critical" for p in pro["problems"]))
+            prom_reqs = [h for p, _q, h in reqs if p == "/prom/api/v1/targets"]
+            self.assertTrue(prom_reqs and prom_reqs[0].get("authorization") == "Bearer tok-prom")
+
+            graf = collect_grafana({"url": f"{base}/grafana/login", "verify_ssl": "true"})
+            self.assertEqual((graf["status"], graf["url"], graf["target_count"], graf["problem_count"]),
+                             ("ok", f"{base}/grafana", 2, 1))
+            self.assertEqual(graf["problems"][0]["name"], "DiskFull")
+
+            os.environ["TEST_NAG_HTTP"] = "pw-nagios"
+            try:
+                nag = collect_nagios({"url": f"{base}/nagios/cgi-bin/status.cgi?host=all",
+                                      "username": "nagios", "password_env": "TEST_NAG_HTTP"})
+            finally:
+                os.environ.pop("TEST_NAG_HTTP", None)
+            self.assertEqual((nag["status"], nag["target_count"], nag["problem_count"]), ("ok", 4, 3))
+            self.assertEqual({p["name"]: p["severity"] for p in nag["problems"]},
+                             {"sw2/HTTP": "critical", "sw3/SSH": "warning", "sw4/DISK": "warning"})
+            nag_reqs = [h for p, _q, h in reqs if p == "/nagios/cgi-bin/statusjson.cgi"]
+            self.assertTrue(nag_reqs and nag_reqs[0].get("authorization", "").startswith("Basic "))
+
+            n9e = collect_nightingale({"url": base, "token_env": "TEST_N9E_HTTP"})
+            self.assertEqual((n9e["status"], n9e["target_count"], n9e["problem_count"]), ("ok", 2, 1))
+            self.assertEqual(n9e["problems"][0]["name"], "n9e-h2")
+            n9e_no_state = collect_nightingale({"url": base, "status_path": "/api/n9e/hosts", "token_env": "TEST_N9E_HTTP"})
+            self.assertEqual((n9e_no_state["target_count"], n9e_no_state["problem_count"]), (2, 0))
+            os.environ.pop("TEST_N9E_HTTP", None)
+
+            wg = collect_wgcloud({"url": base})
+            self.assertEqual((wg["status"], wg["target_count"], wg["problem_count"]), ("ok", 2, 1))
+            self.assertEqual(wg["problems"][0]["name"], "wg-h2")
+
+            tc = test_connection("prometheus", {"url": f"{base}/prom/graph"})
+            self.assertEqual((tc["status"], tc["resolved_url"]), ("ok", f"{base}/prom"))
+            tc = test_connection("grafana", {"url": f"{base}/grafana/login"})
+            self.assertEqual((tc["status"], tc["resolved_url"]), ("ok", f"{base}/grafana"))
+            tc = test_connection("nagios", {"url": f"{base}/nagios/cgi-bin/status.cgi?host=all"})
+            self.assertEqual(tc["status"], "ok")
+            self.assertTrue(tc["resolved_url"].endswith("/nagios/cgi-bin/statusjson.cgi?query=servicelist&formatoptions=json"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 class SessionImportTests(unittest.TestCase):
     def _make_sessions(self, root: Path):
@@ -1167,8 +1474,9 @@ class SessionImportTests(unittest.TestCase):
             self.assertEqual(by_id["existing-cisco"].region, "HQ")
             self.assertTrue(by_id["existing-cisco"].session_file.endswith("cisco-sw.ini"))
             xdev = by_id["xsh-h3c-core"]
+            # h3c-core 名称可推断为华三网络设备
             self.assertEqual((xdev.host, xdev.port, xdev.username, xdev.region, xdev.os, xdev.role),
-                             ("192.0.2.3", 22, "netadmin", "BRANCH", "linux", "server"))
+                             ("192.0.2.3", 22, "netadmin", "BRANCH", "h3c_comware", "switch"))
             self.assertIn("xshell", xdev.tags)
             self.assertIn("session-import", xdev.tags)
             self.assertEqual(len(by_id["moba-192-0-2-5"].session_file.split("::")), 2)
@@ -1180,6 +1488,67 @@ class SessionImportTests(unittest.TestCase):
             self.assertEqual(len(load_inventory(inv_path).devices), 4)
             # 校验所有记录的密码字段为空（会话密码仍按需从会话文件读取）
             self.assertTrue(all(not d.password_enc for d in load_inventory(inv_path).devices))
+
+    def test_scrt_real_port_key_and_kind_inference(self):
+        from netinspect.overlay import local_path, load_overlay, save_overlay, upsert_device
+        from netinspect.session_import import apply_session_import, infer_session_kind, scan_sessions
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sdir = root / "scrt"
+            (sdir / "SiteA" / "BranchA").mkdir(parents=True)
+            (sdir / "SiteA" / "BranchB").mkdir(parents=True)
+            # 真实 SecureCRT 格式：第一行带 BOM、端口键为 D:"[SSH2] Port"（十六进制 0x8ae=2222）
+            (sdir / "SiteA" / "BranchA" / "BranchA-FW-Lab.ini").write_text(
+                '\ufeffS:"Username"=admin\nS:"Protocol Name"=SSH2\nS:"Hostname"=192.0.2.1\n'
+                'D:"[SSH2] Port"=000008ae\nD:"Password V2"=03:abcd\n', encoding="utf-8")
+            (sdir / "SiteA" / "BranchB" / "BranchB-Switch-Lab.ini").write_text(
+                'S:"Username"=admin\nS:"Protocol Name"=SSH2\nS:"Hostname"=192.0.2.2\n'
+                'D:"[SSH2] Port"=00000016\n', encoding="utf-8")
+            (sdir / "SiteA" / "BranchB" / "BranchB-Nginx-Lab.ini").write_text(
+                'S:"Username"=manager\nS:"Protocol Name"=SSH2\nS:"Hostname"=192.0.2.3\n'
+                'D:"[SSH2] Port"=00000016\n', encoding="utf-8")
+            info = scan_sessions(["scrt"], scrt_dir=sdir)
+            by_name = {s["name"]: s for s in info["sessions"]}
+            self.assertEqual(by_name["BranchA-FW-Lab"]["port"], 2222)
+            self.assertEqual(by_name["BranchA-FW-Lab"]["username"], "admin")
+            self.assertEqual(by_name["BranchB-Switch-Lab"]["port"], 22)
+            self.assertEqual(by_name["BranchB-Nginx-Lab"]["username"], "manager")
+
+            # 设备类型推断：网络设备按名称/路径关键字识别；服务器返回 None 使用默认 linux
+            self.assertEqual(infer_session_kind({"name": "BranchA-FW-Lab", "session_file": "SiteA/BranchA/BranchA-FW-Lab.ini"}),
+                             ("huawei_vrp", "firewall"))
+            self.assertEqual(infer_session_kind({"name": "BranchB-Switch-Lab", "session_file": "SiteA/BranchB/BranchB-Switch-Lab.ini"}),
+                             ("huawei_vrp", "switch"))
+            self.assertEqual(infer_session_kind({"name": "BranchB-Nginx-Lab", "session_file": "SiteA/BranchB/BranchB-Nginx-Lab.ini"}),
+                             (None, None))
+            self.assertEqual(infer_session_kind({"name": "h3c-core-switch"}), ("h3c_comware", "switch"))
+            self.assertEqual(infer_session_kind({"name": "cisco-edge-fw"}), ("cisco_ios", "firewall"))
+            self.assertEqual(infer_session_kind({"name": "sangfor-af2000"}), ("sangfor", "firewall"))
+            self.assertEqual(infer_session_kind({"name": "ruijie-core", "session_file": "锐捷核心交换机.ini"}),
+                             ("ruijie_os", "switch"))
+
+            (root / "config").mkdir()
+            inv_path = root / "config" / "inventory.yaml"
+            inv_path.write_text(yaml.safe_dump({
+                "settings": {"report_dir": "../reports", "data_dir": "../data"}, "zabbix": {"enabled": False},
+                "regions": ["HQ", "BRANCH"],
+                "devices": [{"id": "old-fw", "name": "旧导入防火墙", "region": "HQ", "os": "linux", "role": "server",
+                             "host": "192.0.2.1", "port": 22, "username": "admin",
+                             "session_file": str(sdir / "SiteA" / "BranchA" / "BranchA-FW-Lab.ini"),
+                             "tags": ["securecrt", "session-import"]}],
+            }, allow_unicode=True), encoding="utf-8")
+            # 旧版导入的自动资产（linux/22）在重新导入时应按推断结果修正类型，并更新端口
+            res = apply_session_import(inv_path, info["sessions"], region="HQ", os_name="linux", role="server")
+            self.assertEqual((res["created"], res["updated"]), (2, 1))
+            inv = load_inventory(inv_path)
+            by_id = {d.id: d for d in inv.devices}
+            self.assertEqual((by_id["old-fw"].os, by_id["old-fw"].role, by_id["old-fw"].port, by_id["old-fw"].vendor),
+                             ("huawei_vrp", "firewall", 2222, "huawei"))
+            sw = next(d for d in inv.devices if d.name == "BranchB-Switch-Lab")
+            self.assertEqual((sw.os, sw.role, sw.port, sw.vendor), ("huawei_vrp", "switch", 22, "huawei"))
+            nginx = next(d for d in inv.devices if d.name == "BranchB-Nginx-Lab")
+            self.assertEqual((nginx.os, nginx.role, nginx.port), ("linux", "server", 22))
 
 
 class CredentialStoreTests(unittest.TestCase):
@@ -1574,10 +1943,10 @@ class BrandingAndVersionTests(unittest.TestCase):
         import netinspect
         from netinspect import gui, gui_forms, gui_tabs, report, rules
 
-        self.assertEqual(netinspect.__version__, "0.3.6")
+        self.assertEqual(netinspect.__version__, "0.3.7")
         self.assertEqual(netinspect.TAGLINE, "网络设备/服务器 · 只读巡检 —— by: K1nga7")
         pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.6"', pyproject)
+        self.assertIn('version = "0.3.7"', pyproject)
         # 图形界面与规则模块不再出现 VPN 专门提示 / “自动读取 SecureCRT” 文案
         for mod in (gui, gui_forms, gui_tabs, rules, report):
             src = Path(mod.__file__).read_text(encoding="utf-8")
@@ -1587,6 +1956,158 @@ class BrandingAndVersionTests(unittest.TestCase):
         self.assertIn("{{ tagline }}", tpl)
         self.assertIn("v{{ version }}", tpl)
         self.assertNotIn("OpenVPN", tpl)
+
+    def test_app_icon_assets(self):
+        import struct
+
+        root = Path(__file__).resolve().parent.parent
+        ico = root / "assets" / "icon.ico"
+        png = root / "assets" / "icon.png"
+        self.assertTrue(ico.is_file(), "缺少应用图标 assets/icon.ico")
+        self.assertTrue(png.is_file(), "缺少应用图标 PNG 预览 assets/icon.png")
+        self.assertTrue(png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+        data = ico.read_bytes()
+        reserved, kind, count = struct.unpack_from("<HHH", data, 0)
+        self.assertEqual((reserved, kind), (0, 1), "不是有效的 ICO 文件")
+        sizes = set()
+        for i in range(count):
+            w, h = struct.unpack_from("<BB", data, 6 + i * 16)
+            sizes.add((256 if w == 0 else w, 256 if h == 0 else h))
+        for need in ((16, 16), (32, 32), (48, 48), (256, 256)):
+            self.assertIn(need, sizes, f"ICO 缺少 {need[0]}px 尺寸")
+        # 构建脚本/主程序均已接入图标
+        build_src = (root / "build_exe.py").read_text(encoding="utf-8")
+        self.assertIn('assets" / "icon.ico', build_src)
+        self.assertIn("--icon", build_src)
+        gui_src = (root / "netinspect" / "gui.py").read_text(encoding="utf-8")
+        self.assertIn("iconbitmap", gui_src)
+
+    def test_update_check(self):
+        from netinspect import GITHUB_LATEST_API, __version__
+        from netinspect.update_check import check_latest_release, is_newer, parse_version
+
+        self.assertEqual(parse_version("v0.3.8"), (0, 3, 8))
+        self.assertEqual(parse_version("0.3.7-beta"), (0, 3, 7))
+        self.assertEqual(parse_version(""), ())
+        self.assertTrue(is_newer("v0.3.8", "0.3.7"))
+        self.assertTrue(is_newer("0.4", "0.3.9"))
+        self.assertFalse(is_newer("0.3.7", "0.3.7"))
+        self.assertFalse(is_newer("v0.3.6", "0.3.7"))
+        self.assertFalse(is_newer("not-a-version", "0.3.7"))
+        self.assertFalse(is_newer("v0.3.7", "0.3.7"))
+
+        class FakeResp:
+            def __init__(self, status_code, payload=None):
+                self.status_code = status_code
+                self._payload = payload
+
+            def json(self):
+                if isinstance(self._payload, Exception):
+                    raise self._payload
+                return self._payload
+
+        with patch("requests.get", return_value=FakeResp(200, {
+            "tag_name": "v0.3.8", "html_url": "https://github.com/k1nga7/netinspect/releases/tag/v0.3.8",
+            "name": "NetInspect 0.3.8", "published_at": "2026-12-18T00:00:00Z",
+        })) as mocked:
+            res = check_latest_release()
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["latest"], "0.3.8")
+        self.assertEqual(res["current"], __version__)
+        self.assertTrue(res["update_available"])
+        self.assertEqual(res["url"], "https://github.com/k1nga7/netinspect/releases/tag/v0.3.8")
+        self.assertEqual(mocked.call_args[0][0], GITHUB_LATEST_API)
+        self.assertIn("timeout", mocked.call_args[1])
+
+        with patch("requests.get", return_value=FakeResp(200, {"tag_name": "v0.3.7", "html_url": "https://x"})):
+            res = check_latest_release()
+        self.assertEqual(res["status"], "ok")
+        self.assertFalse(res["update_available"])
+        self.assertEqual(res["releases_url"], "https://github.com/k1nga7/netinspect/releases")
+        with patch("requests.get", return_value=FakeResp(404)):
+            res = check_latest_release()
+        self.assertEqual(res["status"], "error")
+        self.assertIn("Release", res["message"])
+        with patch("requests.get", return_value=FakeResp(500)):
+            res = check_latest_release()
+        self.assertEqual(res["status"], "error")
+        self.assertIn("500", res["message"])
+        with patch("requests.get", side_effect=TimeoutError("timeout")):
+            res = check_latest_release()
+        self.assertEqual(res["status"], "error")
+        self.assertIn("网络不可用", res["message"])
+
+    def test_about_page_assets_and_links(self):
+        import struct
+
+        import netinspect
+        from netinspect import gui_about
+
+        root = Path(__file__).resolve().parent.parent
+        self.assertEqual(netinspect.APP_NAME, "NetInspect")
+        self.assertEqual(netinspect.APP_TITLE, "NetInspect 0.3.7")
+        self.assertEqual(netinspect.APP_AUTHOR, "k1nga7")
+        self.assertEqual(netinspect.GITHUB_USER_URL, "https://github.com/k1nga7")
+        self.assertEqual(netinspect.GITHUB_REPO_URL, "https://github.com/k1nga7/netinspect")
+        self.assertEqual(netinspect.GITHUB_RELEASES_URL, "https://github.com/k1nga7/netinspect/releases")
+
+        gh = root / "assets" / "github.png"
+        self.assertTrue(gh.is_file(), "缺少 GitHub 图标 assets/github.png")
+        data = gh.read_bytes()
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        w, h = struct.unpack(">II", data[16:24])
+        self.assertEqual((w, h), (32, 32))
+        icon128 = root / "assets" / "icon_128.png"
+        self.assertTrue(icon128.is_file(), "缺少关于页图标 assets/icon_128.png")
+        w, h = struct.unpack(">II", icon128.read_bytes()[16:24])
+        self.assertEqual((w, h), (128, 128))
+
+        text = gui_about.help_text()
+        self.assertIn("NetInspect 0.3.7 使用说明", text)
+        self.assertIn("关于与更新", text)
+        self.assertIn(netinspect.GITHUB_REPO_URL, text)
+        about_src = Path(gui_about.__file__).read_text(encoding="utf-8")
+        for token in ("作者：", "github.png", "GITHUB_REPO_URL", "check_latest_release", "检查更新", "帮助（说明）"):
+            self.assertIn(token, about_src)
+        gui_src = (root / "netinspect" / "gui.py").read_text(encoding="utf-8")
+        for token in ("AboutTab", "  关于  ", "NETINSPECT_NO_UPDATE_CHECK", "on_update_found"):
+            self.assertIn(token, gui_src)
+        self.assertNotIn("  说明  ", gui_src)
+
+    def test_release_naming_and_author_metadata(self):
+        import sys
+
+        root = Path(__file__).resolve().parent.parent
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        import build_exe
+        import build_msi
+
+        self.assertEqual(build_exe.EXE_NAME, "NetInspect 0.3.7.exe")
+        self.assertEqual(build_exe.release_folder_name("x64"), "NetInspect-0.3.7-windows-x64")
+        self.assertEqual(build_exe.release_zip_name("x86"), "NetInspect-0.3.7-windows-x86-portable.zip")
+        self.assertEqual(build_exe.release_zip_name("x64"), "NetInspect-0.3.7-windows-x64-portable.zip")
+        self.assertEqual(build_msi.EXE_NAME, "NetInspect 0.3.7.exe")
+        self.assertEqual(build_msi.APP_TITLE, "NetInspect 0.3.7")
+        self.assertEqual(build_msi.MANUFACTURER, "k1nga7")
+        self.assertEqual(build_msi.release_msi_name("x64"), "NetInspect-0.3.7-windows-x64.msi")
+        self.assertEqual(build_msi.release_msi_name("x86"), "NetInspect-0.3.7-windows-x86.msi")
+        self.assertEqual(build_msi.release_dir_name("x64"), "NetInspect-0.3.7-windows-x64")
+
+        build_src = (root / "build_exe.py").read_text(encoding="utf-8")
+        for token in ("--version-file", "CompanyName", "APP_AUTHOR", "github.png", "icon_128.png",
+                      "zf.comment", "LegalCopyright"):
+            self.assertIn(token, build_src)
+        msi_src = (root / "build_msi.py").read_text(encoding="utf-8")
+        for token in ("ARPHELPLINK", "ARPURLINFOABOUT", "ARPURLUPDATEINFO", "APP_AUTHOR", "MANUFACTURER = APP_AUTHOR"):
+            self.assertIn(token, msi_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = build_exe.write_version_file(Path(td) / "version_info.txt")
+            text = p.read_text(encoding="utf-8")
+            self.assertIn("NetInspect 0.3.7", text)
+            self.assertIn("'k1nga7'", text)
+            self.assertIn("filevers=(0, 3, 7, 0)", text)
+            self.assertIn("Copyright (C) 2026 k1nga7", text)
 
 
 if __name__ == "__main__":
