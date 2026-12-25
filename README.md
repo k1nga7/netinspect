@@ -11,7 +11,6 @@ NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行
 - **凭据**：支持环境变量 / `.env`、**本地加密存储的密码**（新增/编辑资产直接填写，导入模板可直接填 `password` 列）、以及终端会话文件（**Xshell（支持 7 及以上版本）`.xsh`/`.xts`**、**MobaXterm `MobaXterm.ini`**、**SecureCRT `.ini`**）。不要求填写 `.env`
 - **多区域**：区域来自资产清单（示例为 `HQ`、`BRANCH`），可在图形界面“资产管理 → 管理区域…”中**自建区域**（字母、数字、汉字、`-`、`_`，最长 16 位），资产可分配到自建区域
 - **图形界面**：巡检、连通性检查、配置差异、历史记录、清理旧记录、资产管理（新增/编辑/批量删除/启停/一键读取会话/导入 CSV 或 YAML）、监控汇总配置、忽略项管理、自动打开报告，以及**关于页**（软件信息、作者 k1nga7、GitHub 图标与链接、在线检查更新 + 帮助/说明）
-- **作者与在线更新**：关于页展示作者与 GitHub 仓库链接；软件启动或点击“检查更新”时在后台只读查询 GitHub Releases 最新版本，发现新版本会提示并给出下载链接（不自动下载或安装；可设置 `NETINSPECT_NO_UPDATE_CHECK=1` 关闭）
 - **报告**：中文单文件 HTML + JSON + CSV，自动保存历史记录与网络设备配置基线，配置变更自动 diff（敏感行脱敏）；已确认忽略的项单列“已忽略项”，不计入异常统计
 
 > 安全约定：**严禁将 IDC 生产设备纳入巡检**。资产清单与 Zabbix 白名单应排除生产核心区域；所有设备侧命令均为只读 `display` / `show` 或系统查询命令（连接器内置只读命令前缀白名单，拒绝 `configure` / `system-view` / `reboot` 等配置类命令）；密码仅以加密形式保存在本机配置，不写入报告、日志或历史库。
@@ -74,7 +73,6 @@ python -m netinspect --version
 | **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell / MobaXterm / SecureCRT 后自动读取并导入；SecureCRT 从 `[SSH2] Port` 读取真实端口，按会话名称/路径关键字自动识别防火墙/交换机/路由器及厂商，服务器沿用默认类型；会话文件本身不保存厂商/操作系统，识别结果可在导入后编辑）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
 | **监控汇总** | 独立配置页，按子标签配置常用监控工具的只读对接：**Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD**；支持 Token / 用户名密码（本机加密保存）、TLS 校验开关、超时与状态接口路径；底部提供“测试当前子页”（后台线程，不阻塞界面）与“保存全部设置”（写入本地覆盖清单） |
 | **忽略项** | 新增/编辑/删除忽略规则（对象、规则 ID、详情匹配、原因）；命中项不计入异常统计，报告中列在“已忽略项” |
-| **关于** | 原“说明”页已合并进“关于”页，内部分为两个子页：**① 关于**（默认展示）：应用图标、`NetInspect 0.3.8` 名称与版本、软件简介、作者 **k1nga7**、GitHub 图标与仓库链接（可点击打开）、**检查更新**与在线更新状态；**② 帮助（说明）**：使用说明与安全约定。打开软件或切换到关于页时会自动在后台只读查询 GitHub Releases 最新版本，发现新版本时在界面提示并给出 GitHub 下载链接（不自动下载或安装） |
 
 **管理巡检区域对话框**：列出当前区域及各自资产台数，可输入区域代码新增，选中后删除空区域（区域下仍有资产时阻止删除并提示）。窗口支持自由拉伸，底部“删除选中区域 / 关闭”按钮与提示信息始终完整可见，支持回车快速添加。
 
@@ -392,7 +390,6 @@ netinspect/
 │   ├── icon.ico              # 应用图标（16~256 多尺寸，用于 exe / 窗口 / 快捷方式 / MSI）
 │   ├── icon.png              # 256×256 图标 PNG
 │   ├── icon_128.png          # 128×128 图标 PNG（关于页展示）
-│   ├── github.png            # GitHub 图标（32×32，关于页作者链接；Octicons mark-github）
 │   ├── icon_preview.png      # 图标预览图（大图 + 深浅背景各尺寸）
 │   └── make_icon.py          # 图标生成脚本（Pillow）
 ├── tests/test_netinspect.py  # 离线单测
@@ -490,5 +487,4 @@ Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 - 图形界面中的资产/忽略项/区域/监控设置修改保存在 `config/inventory.local.yaml`；删除该文件即可恢复为只使用基础清单 `config/inventory.yaml` 的状态（监控 Token/密码等本地加密凭据也会一并清除）
 - 会话文件适配说明：Xshell（支持 7 及以上版本）与 MobaXterm 基于公开格式实现了 `.xsh`/`.xts`、`MobaXterm.ini` 与注册表解析及解密，但当前环境无真实 Xshell/MobaXterm 会话文件，仅通过离线自构造样例验证；SecureCRT 已基于本机真实会话验证端口/设备类型元数据读取，密码解密采用 Password V2 实现（如设置过配置口令可通过 `NETINSPECT_SCRT_PASSPHRASE` 提供）。若真实文件解密失败，工具会提示原因并回退到加密密码/交互输入
 - 在线更新检查仅以只读 `GET https://api.github.com/repos/k1nga7/netinspect/releases/latest` 查询最新 Release 版本（超时 6 秒，后台线程执行，不阻塞界面；断网/被墙时只提示可前往 GitHub Releases 查看）；不会自动下载、替换或安装任何文件。无需自动检查时可设置环境变量 `NETINSPECT_NO_UPDATE_CHECK=1`
-- 关于页的 GitHub 图标为 GitHub Primer Octicons `mark-github`（MIT 许可）光栅化生成的 `assets/github.png`，仅用于在软件内展示作者与仓库链接
 - 仓库默认不包含 `.env`、`inventory.local.yaml`、`reports/`、`data/`；如曾在本机运行过，上传前请确认这些路径未被提交（已在 `.gitignore` 中忽略）
