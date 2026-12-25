@@ -28,8 +28,6 @@ NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行
 - 首次运行会在程序同目录生成默认示例配置（`config/inventory.yaml`、`config/thresholds.yaml`、`config/assets.example.csv`，以及同目录的 `.env.example`），不会覆盖已有配置
 - **启动速度（自 v0.3.3 起优化）**：改为目录版（便携 zip / MSI 安装目录），不再使用每次启动都解压到临时目录的 PyInstaller 单文件模式。常规启动约 **0.3~0.8 秒**（旧单文件版实测约 30 秒）；刚解压/安装后首次启动如果系统安全软件正在后台扫描新文件，可能稍慢，之后即恢复快速启动
 
-发布产物、安装目录、开始菜单/桌面快捷方式与 exe 文件名统一使用 **NetInspect + 版本号**（例如 `NetInspect 0.3.8`）；exe 文件属性、MSI 发行者/联系信息/版权与便携 zip 注释中均包含作者 **k1nga7** 与 GitHub 仓库地址。
-
 | 发布文件 | 架构 | 说明 |
 |---|---|---|
 | `NetInspect-0.3.8-windows-x64-portable.zip` | x64 | 免安装便携版：解压到任意目录后运行 `NetInspect 0.3.8.exe`（需保留同目录 `_internal` 文件夹） |
