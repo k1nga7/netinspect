@@ -2921,6 +2921,14 @@ class AssetInfoGuiTests(unittest.TestCase):
             self.assertIn(token, gui_src)
         self.assertTrue((root_dir / "netinspect" / "gui_assets.py").is_file())
 
+    def test_asset_info_bottom_buttons_layout(self):
+        from pathlib import Path
+        src = (Path(__file__).resolve().parent.parent / "netinspect" / "gui_assets.py").read_text(encoding="utf-8")
+        # 状态文字单独一行 + 按钮放在独立 btn_row 中，长路径不再挤压/裁切“刷新”按钮
+        for token in ("status_label", "btn_row", "btn_refresh", "_on_bottom_resize", "wraplength",
+                      "report_name = self.last_report.name", "该报告未包含资产/硬件信息"):
+            self.assertIn(token, src)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

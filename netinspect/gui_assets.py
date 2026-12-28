@@ -545,25 +545,37 @@ class AssetInfoWindow(tk.Toplevel):
 
         bottom = tk.Frame(self, bg="#f4f6fa")
         bottom.pack(fill="x", padx=12, pady=(0, 12))
+        # 状态说明单独占一行：避免长路径挤压右侧按钮，导致“刷新”等按钮被裁切
         self.status_var = tk.StringVar(value="")
-        tk.Label(bottom, textvariable=self.status_var, bg="#f4f6fa", fg="#6b7280",
-                 font=("Microsoft YaHei UI", 8), anchor="w").pack(side="left")
-        tk.Button(bottom, text="关闭", command=self.destroy, bg="#e5e7eb", fg="#1f2937",
+        self.status_label = tk.Label(bottom, textvariable=self.status_var, bg="#f4f6fa", fg="#6b7280",
+                                     font=("Microsoft YaHei UI", 8), anchor="w", justify="left", wraplength=1100)
+        self.status_label.pack(fill="x", pady=(0, 4))
+        btn_row = tk.Frame(bottom, bg="#f4f6fa")
+        btn_row.pack(fill="x")
+        tk.Button(btn_row, text="关闭", command=self.destroy, bg="#e5e7eb", fg="#1f2937",
                   activebackground="#d1d5db", relief="flat", font=("Microsoft YaHei UI", 9),
                   padx=12, pady=5, cursor="hand2").pack(side="right", padx=(6, 0))
-        tk.Button(bottom, text="打开完整报告", command=self._open_report, bg="#ffffff", fg="#1f2937",
+        tk.Button(btn_row, text="打开完整报告", command=self._open_report, bg="#ffffff", fg="#1f2937",
                   activebackground="#e5e7eb", relief="flat", font=("Microsoft YaHei UI", 9),
                   padx=12, pady=5, highlightbackground="#d1d5db", highlightthickness=1,
                   cursor="hand2").pack(side="right", padx=(6, 0))
-        self.btn_csv = tk.Button(bottom, text="打开硬件清单 CSV", command=self._open_csv, bg="#ffffff",
+        self.btn_csv = tk.Button(btn_row, text="打开硬件清单 CSV", command=self._open_csv, bg="#ffffff",
                                  fg="#1f2937", activebackground="#e5e7eb", relief="flat",
                                  font=("Microsoft YaHei UI", 9), padx=12, pady=5,
                                  highlightbackground="#d1d5db", highlightthickness=1, cursor="hand2")
         self.btn_csv.pack(side="right", padx=(6, 0))
-        tk.Button(bottom, text="刷新（读取最新巡检）", command=self.reload, bg="#ffffff", fg="#1f2937",
-                  activebackground="#e5e7eb", relief="flat", font=("Microsoft YaHei UI", 9),
-                  padx=12, pady=5, highlightbackground="#d1d5db", highlightthickness=1,
-                  cursor="hand2").pack(side="right", padx=(6, 0))
+        self.btn_refresh = tk.Button(btn_row, text="刷新（读取最新巡检）", command=self.reload, bg="#ffffff",
+                                     fg="#1f2937", activebackground="#e5e7eb", relief="flat",
+                                     font=("Microsoft YaHei UI", 9), padx=12, pady=5,
+                                     highlightbackground="#d1d5db", highlightthickness=1, cursor="hand2")
+        self.btn_refresh.pack(side="right", padx=(6, 0))
+        btn_row.bind("<Configure>", self._on_bottom_resize)
+
+    def _on_bottom_resize(self, event) -> None:  # noqa: ANN001
+        try:
+            self.status_label.configure(wraplength=max(300, event.width - 16))
+        except Exception:  # noqa: BLE001
+            pass
 
     # ------------------------------------------------------------------
     def _populate(self) -> None:
@@ -574,10 +586,13 @@ class AssetInfoWindow(tk.Toplevel):
         run_id = self.data.get("run_id", "")
         started = self.data.get("started_at", "")
         finished = self.data.get("finished_at", "")
-        self.summary_var.set(
+        summary_text = (
             f"巡检编号：{run_id or '—'} · 开始：{started or '—'} · 完成：{finished or '—'}\n"
             f"巡检对象：{len(self._targets)} 台 · 已采集资产/硬件信息：{hw_count} 台"
         )
+        if self._targets and hw_count == 0:
+            summary_text += "\n提示：该报告未包含资产/硬件信息（可能为旧版本报告或未启用硬件采集），请用当前版本重新巡检后点击“刷新”。"
+        self.summary_var.set(summary_text)
         for idx, t in enumerate(self._targets):
             iid = f"{idx}:{t.get('id', '')}"
             row = asset_summary_row(t)
@@ -599,8 +614,9 @@ class AssetInfoWindow(tk.Toplevel):
             shown.append(iid)
         self._filtered_iids = shown
         csv_text = f"硬件清单：{self._hw_csv.name}" if self._hw_csv else "硬件清单 CSV：未找到"
+        report_name = self.last_report.name if self.last_report else "latest.html"
         self.status_var.set(
-            f"显示 {len(shown)} / {len(self._rows)} 台 · {csv_text} · 报告：{self.last_report}"
+            f"显示 {len(shown)} / {len(self._rows)} 台 · {csv_text} · 报告：{report_name}"
         )
         try:
             self.btn_csv.configure(state="normal" if self._hw_csv and self._hw_csv.is_file() else "disabled")
