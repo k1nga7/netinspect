@@ -32,6 +32,15 @@ def _sync_latest(report_dir: Path, run_name: str) -> None:
             shutil.copyfile(summary, report_dir / "latest_summary.json")
         except OSError:
             pass
+    hardware = run_dir / "hardware.csv"
+    latest_hw = report_dir / "latest_hardware.csv"
+    try:
+        if hardware.is_file():
+            shutil.copyfile(hardware, latest_hw)
+        elif latest_hw.is_file():
+            latest_hw.unlink()
+    except OSError:
+        pass
 
 
 def cleanup_old(root: str | Path, data_subdir: str = "data", reports_subdir: str = "reports") -> dict[str, Any]:
@@ -59,7 +68,7 @@ def cleanup_old(root: str | Path, data_subdir: str = "data", reports_subdir: str
                     pass
         result["kept_run"] = kept_run
         # 报告根目录下仅保留最新报告副本与保留的那一次目录
-        keep_files = {"latest.html", "latest_summary.json"}
+        keep_files = {"latest.html", "latest_summary.json", "latest_hardware.csv"}
         for p in list(report_dir.iterdir()):
             if p.is_file() and p.name not in keep_files:
                 try:

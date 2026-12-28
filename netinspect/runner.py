@@ -436,6 +436,9 @@ def run_inspection(
     out_dir = inventory.report_dir() / run_id
     paths = generate_reports(result, out_dir, save_raw=save_raw)
     paths["latest_html"] = str(_update_latest(inventory.report_dir(), paths["html"]))
+    latest_hw = inventory.report_dir() / "latest_hardware.csv"
+    if latest_hw.is_file():
+        paths["latest_hardware_csv"] = str(latest_hw)
 
     if use_history:
         history2 = HistoryStore(inventory.data_dir() / "history.db")
@@ -472,6 +475,12 @@ def _update_latest(report_root: Path, html_path: str) -> Path:
         summary_src = Path(html_path).with_name("summary.json")
         if summary_src.is_file():
             shutil.copyfile(summary_src, latest_summary)
+        latest_hw = report_root / "latest_hardware.csv"
+        hw_src = Path(html_path).with_name("hardware.csv")
+        if hw_src.is_file():
+            shutil.copyfile(hw_src, latest_hw)
+        elif latest_hw.is_file():
+            latest_hw.unlink()
     except OSError:
         pass
     return latest

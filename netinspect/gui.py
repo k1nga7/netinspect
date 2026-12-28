@@ -41,6 +41,22 @@ def _open_path(target: Path) -> None:
     webbrowser.open(target.resolve().as_uri())
 
 
+def _apply_initial_geometry(root, width: int = 1180, height: int = 800,
+                            min_width: int = 980, min_height: int = 660) -> None:  # noqa: ANN001
+    """按屏幕大小自适应初始窗口尺寸并居中（默认更宽，便于容纳首页按钮与报告/资产信息）。"""
+    try:
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        w = min(width, max(min_width, sw - 80), sw - 20)
+        h = min(height, max(min_height, sh - 100), sh - 60)
+        x = max(0, (sw - w) // 2)
+        y = max(0, (sh - h) // 2 - 10)
+        root.geometry(f"{w}x{h}+{x}+{y}")
+        root.minsize(min(min_width, w), min(min_height, h))
+    except Exception:  # noqa: BLE001
+        root.geometry(f"{width}x{height}")
+        root.minsize(min_width, min_height)
+
+
 class InspectApp:
     def __init__(self, root) -> None:  # noqa: ANN001
         import tkinter as tk
@@ -55,14 +71,15 @@ class InspectApp:
         self.started_at = 0.0
         self.task_label = "正在巡检中"
         self.last_report = _REPORTS / "latest.html"
+        self.last_hardware_csv: Path | None = None
+        self.asset_window: Any = None
 
         self.region_vars: dict[str, Any] = {}
         self.region_checks: dict[str, Any] = {}
         self.region_order: list[str] = []
 
         root.title(APP_TITLE)
-        root.geometry("1000x720")
-        root.minsize(880, 620)
+        _apply_initial_geometry(root, 1180, 800, 980, 660)
         root.configure(bg="#f4f6fa")
 
         header = tk.Frame(root, bg="#1e3a8a", height=84)
@@ -146,14 +163,15 @@ class InspectApp:
             ("连通性检查", self.check_connectivity),
             ("配置差异", self.show_config_diff),
             ("打开最新报告", self.open_latest),
+            ("资产信息", self.show_asset_info),
             ("打开报告目录", lambda: _open_path(_REPORTS)),
             ("历史记录", self.show_history),
             ("清理旧记录", self.cleanup_old_records),
         ):
             tk.Button(btns, text=text, command=cmd, bg="#ffffff", fg="#1f2937", activebackground="#e5e7eb",
-                      font=("Microsoft YaHei UI", 9), relief="flat", padx=12, pady=8,
+                      font=("Microsoft YaHei UI", 9), relief="flat", padx=10, pady=8,
                       highlightbackground="#d1d5db", highlightthickness=1, cursor="hand2").pack(
-                side="left", padx=(8, 0))
+                side="left", padx=(6, 0))
 
         self.status_var = tk.StringVar(value="就绪，点击“开始巡检”。")
         self.status_label = tk.Label(main, textvariable=self.status_var, bg="#f4f6fa", fg="#1f2937",
@@ -403,6 +421,8 @@ class InspectApp:
         self.running = False
         self.progress.stop()
         self.last_report = Path(paths.get("latest_html") or paths.get("html") or self.last_report)
+        if paths.get("hardware_csv"):
+            self.last_hardware_csv = Path(paths["hardware_csv"])
         sc = result.summary.get("severity_counts", {})
         health = result.summary.get("health", "ok")
         color = {"ok": "#059669", "warning": "#d97706", "critical": "#dc2626"}.get(health, "#1f2937")
@@ -461,6 +481,32 @@ class InspectApp:
             messagebox.showinfo("提示", "还没有生成巡检报告，请先点击“开始巡检”。")
             return
         _open_path(self.last_report)
+
+    def show_asset_info(self) -> None:
+        """打开最近一次巡检的资产信息窗口（资产档案/CPU/内存/RAID/网卡/GPU/带外地址等）。"""
+        from tkinter import messagebox
+
+        from .gui_assets import AssetInfoWindow, load_latest_summary
+
+        existing = getattr(self, "asset_window", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    existing.reload()
+                    existing.deiconify()
+                    existing.lift()
+                    existing.focus_force()
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        data = load_latest_summary(_REPORTS)
+        if data is None:
+            messagebox.showinfo("提示", "还没有资产信息，请先点击“开始巡检”生成报告。")
+            return
+        self.asset_window = AssetInfoWindow(
+            self.root, _REPORTS, data, last_report=self.last_report,
+            last_hardware_csv=self.last_hardware_csv,
+        )
 
     # ------------------------------------------------------------------
     def check_connectivity(self) -> None:
@@ -584,6 +630,8 @@ class InspectApp:
             messagebox.showerror("清理旧记录", f"清理失败：{exc}")
             return
         self.last_report = _REPORTS / "latest.html"
+        latest_hw = _REPORTS / "latest_hardware.csv"
+        self.last_hardware_csv = latest_hw if latest_hw.is_file() else None
         self._refresh_buttons()
         kept = res.get("kept_run") or "（无）"
         self.log_line(f"清理完成：保留最新巡检 {kept}；删除旧报告目录 {len(res.get('removed_report_dirs', []))} 个、"

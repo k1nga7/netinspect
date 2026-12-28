@@ -62,13 +62,13 @@ python -m netinspect --version
 - 已安装 MSI 时：从开始菜单或桌面快捷方式启动 **「NetInspect 0.3.8」**（32 位为「NetInspect 0.3.8 (32 位)」）
 - 源码运行时：双击项目目录下的 `启动巡检工具.bat`，或执行 `python -m netinspect gui`
 
-窗口标题与界面顶部标题显示 `NetInspect 0.3.8`，顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`。
+窗口标题与界面顶部标题显示 `NetInspect 0.3.8`，顶部标语：`网络设备/服务器 · 只读巡检 —— by: K1nga7`。初始窗口按屏幕自适应（默认约 1180×800 并居中，最小约 980×660），首页按钮区可完整容纳新增的“资产信息”按钮。
 
 界面包含五个标签页：
 
 | 标签页 | 功能 |
 |---|---|
-| **巡检** | 动态展示所有可用巡检区域及各自启用台数；勾选区域（默认勾选第一个区域，其余默认不勾选）后点击“开始巡检”，并发采集所选区域启用资产并生成报告。**没有任何区域定义时不显示复选框，直接显示“共计 N 台主机”，并巡检全部启用主机**。还提供：**包含监控汇总** 开关、完成后自动打开报告、连通性检查（并发 TCP + 凭据来源）、配置差异、打开最新报告 / 报告目录、历史记录、**清理旧记录**。首页不放置管理区域与监控配置入口（分别在“资产管理”与“监控汇总”页），保持简洁 |
+| **巡检** | 动态展示所有可用巡检区域及各自启用台数；勾选区域（默认勾选第一个区域，其余默认不勾选）后点击“开始巡检”，并发采集所选区域启用资产并生成报告。**没有任何区域定义时不显示复选框，直接显示“共计 N 台主机”，并巡检全部启用主机**。还提供：**包含监控汇总** 开关、完成后自动打开报告、连通性检查（并发 TCP + 凭据来源）、配置差异、打开最新报告、**资产信息**（查看最近一次巡检的资产档案/CPU/内存条/RAID/磁盘/网卡/GPU/带外地址，支持筛选、明细查看、打开硬件清单 CSV）、打开报告目录、历史记录、**清理旧记录**。首页不放置管理区域与监控配置入口（分别在“资产管理”与“监控汇总”页），保持简洁 |
 | **资产管理** | 工具栏顺序：新增资产、编辑选中、**一键读取会话…**（勾选 Xshell / MobaXterm / SecureCRT 后自动读取并导入；SecureCRT 从 `[SSH2] Port` 读取真实端口，按会话名称/路径关键字自动识别防火墙/交换机/路由器及厂商，服务器沿用默认类型；会话文件本身不保存厂商/操作系统，识别结果可在导入后编辑）、导入资产（CSV/YAML）、**批量删除**（按住 Ctrl / Shift 多选）、恢复删除、管理区域…、启用 / 停用、刷新；勾选“显示已删除资产”可恢复基础资产；双击行可编辑 |
 | **监控汇总** | 独立配置页，按子标签配置常用监控工具的只读对接：**Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD**；支持 Token / 用户名密码（本机加密保存）、TLS 校验开关、超时与状态接口路径；底部提供“测试当前子页”（后台线程，不阻塞界面）与“保存全部设置”（写入本地覆盖清单） |
 | **忽略项** | 新增/编辑/删除忽略规则（对象、规则 ID、详情匹配、原因）；命中项不计入异常统计，报告中列在“已忽略项” |
@@ -246,7 +246,7 @@ netinspect cleanup
 
 退出码：`0` 无异常；`1` 存在警告；`2` 存在严重异常；`3` 配置/凭据错误。便于后续接入定时任务告警。
 
-**清理旧记录**（`netinspect/cleanup.py`）：删除 `reports/` 下除最新一次 `<run_id>/` 与 `latest.html` / `latest_summary.json` 外的旧报告目录与杂项；`data/history.db` 仅保留最新 run 及其 `snapshots` 并 `VACUUM`；删除 `config/*.bak` 与项目下 `__pycache__`。图形界面“清理旧记录”按钮等价。
+**清理旧记录**（`netinspect/cleanup.py`）：删除 `reports/` 下除最新一次 `<run_id>/` 与 `latest.html` / `latest_summary.json` / `latest_hardware.csv` 外的旧报告目录与杂项；`data/history.db` 仅保留最新 run 及其 `snapshots` 并 `VACUUM`；删除 `config/*.bak` 与项目下 `__pycache__`。图形界面“清理旧记录”按钮等价。
 
 ---
 
@@ -346,7 +346,8 @@ netinspect/
 │   └── history.db            # SQLite：巡检历史、网络设备配置快照（运行时生成，已忽略）
 └── reports/
     ├── latest.html           # 最近一次巡检报告（可直接浏览器打开）
-    ├── latest_summary.json
+    ├── latest_summary.json   # 最近一次巡检结构化数据（含资产/硬件信息）
+    ├── latest_hardware.csv   # 最近一次巡检资产/硬件清单 CSV
     └── <巡检编号>/
         ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.8 与标语）
         ├── summary.json      # 完整结构化数据（含 metrics.hardware 资产档案与硬件清单）
@@ -370,7 +371,8 @@ netinspect/
 │   ├── gui_about.py          # “关于”标签页（关于 + 帮助（说明）；软件信息、作者/GitHub 图标链接、在线更新检查）
 │   ├── update_check.py       # 在线检查更新（只读查询 GitHub Releases 最新版本，不自动下载/安装）
 │   ├── gui_tabs.py           # 资产管理页（含批量删除/一键读取会话）、忽略项管理页、区域管理对话框
-│   ├── gui_forms.py          # 资产（密码+会话文件）、忽略项编辑对话框
+│   ├── gui_forms.py          # 资产（密码+会话文件+手工资产字段）、忽略项编辑对话框
+│   ├── gui_assets.py         # 首页“资产信息”窗口（最近一次巡检的资产档案/硬件清单查看与筛选）
 │   ├── gui_sessions.py       # 一键读取会话对话框（勾选 Xshell / MobaXterm / SecureCRT）
 │   ├── gui_monitoring.py     # “监控汇总”标签页（Zabbix/Prometheus/Grafana/Nagios/Nightingale/WGCLOUD）
 │   ├── monitoring.py         # Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 只读采集
@@ -421,7 +423,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 62 项单测全部通过，覆盖：Linux / 华为解析与规则、资产档案/硬件清单解析（DMI/内存条、lscpu/cpuinfo、lsblk、lspci、网卡 ethtool、nvidia-smi GPU、storcli/perccli、ssacli、MegaCli、arcconf、mdadm、IPMI/racadm、华为/华三/思科硬件清单）、硬件采集禁用开关与手工字段覆盖、硬件报告 HTML/JSON/`hardware.csv` 渲染、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 65 项单测全部通过，覆盖：Linux / 华为解析与规则、资产档案/硬件清单解析（DMI/内存条、lscpu/cpuinfo、lsblk、lspci、网卡 ethtool、nvidia-smi GPU、storcli/perccli、ssacli、MegaCli、arcconf、mdadm、IPMI/racadm、华为/华三/思科硬件清单）、硬件采集禁用开关与手工字段覆盖、硬件报告 HTML/JSON/`hardware.csv` 渲染、首页“资产信息”窗口数据行/明细格式化、`latest_summary.json` / `latest_hardware.csv` 读取与清理同步、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 

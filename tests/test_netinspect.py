@@ -2776,5 +2776,151 @@ class HardwareConfigReportTests(unittest.TestCase):
             self.assertEqual(rows[1]["网络设备部件数"], "2")
 
 
+class AssetInfoGuiTests(unittest.TestCase):
+    def _sample_summary(self):
+        return {
+            "run_id": "20261228_170000", "started_at": "2026-12-28 17:00:00",
+            "finished_at": "2026-12-28 17:00:05",
+            "targets": [
+                {
+                    "id": "srv1", "name": "示例服务器", "region": "HQ", "os": "linux", "model": "PowerEdge R740",
+                    "host": "192.0.2.10", "port": 22, "username": "root", "status": "ok",
+                    "status_label": "成功", "collected_at": "2026-12-28 17:00:02",
+                    "metrics": {
+                        "system": {"os": "Ubuntu 24.04"},
+                        "memory": {"mem_total_mb": 32768.0, "mem_used_mb": 8000.0, "mem_used_percent": 24.4},
+                        "hardware": {
+                            "kind": "linux",
+                            "asset": {"type_label": "物理机", "platform": "物理机", "brand": "Dell Inc.",
+                                      "model": "PowerEdge R740", "serial": "ABC1234", "serial_source": "DMI",
+                                      "uuid": "4c4c4544-0031-3510-8048-b4c04f4a3332", "asset_tag": "ASSET-001",
+                                      "bios_vendor": "Dell Inc.", "bios_version": "2.10.0",
+                                      "oob_address": "192.0.2.50", "oob_source": "IPMI/ipmitool"},
+                            "cpu": {"model": "Intel(R) Xeon(R) Gold 6230 CPU @ 2.10GHz", "sockets": 1,
+                                    "physical_cores": 20, "logical_cpus": 40},
+                            "memory": {"total_mb": 32768.0, "slots_total": 2, "slots_used": 1,
+                                       "modules": [{"locator": "DIMM A1", "size_gb": 16.0, "type": "DDR4",
+                                                    "speed": "2933 MT/s", "manufacturer": "Samsung",
+                                                    "part_number": "M393A2K43CB2-CTD", "serial": "12345678"}]},
+                            "disks": [{"path": "/dev/sda", "size_gb": 1788.5, "model": "ST2000NM0033-9ZM",
+                                       "serial": "Z1F12345", "media": "HDD", "tran": "sata", "virtual": False}],
+                            "raid": {"controllers": [{"model": "AVAGO MegaRAID SAS 9440-8i", "serial": "SK12345678",
+                                                      "firmware": "51.16.0-4079", "status": "OK", "source": "storcli"}],
+                                     "logical_drives": [{"controller": 0, "dg": 0, "vd": 0, "raid_level": "RAID1",
+                                                         "state_label": "正常", "size_gb": 893.25}],
+                                     "physical_drives": [{"controller": 0, "slot_label": "1:0", "device": "8",
+                                                          "size_gb": 3724.29, "media": "SATA HDD",
+                                                          "model": "ST4000NM0035-1V4107", "state_label": "正常(未配置)"}]},
+                            "nics": [{"name": "eth0", "pci": "0000:01:00.0", "model": "Intel I350", "driver": "igb",
+                                      "speed_mbps": 1000, "mac": "aa:bb:cc:dd:ee:ff", "virtual": False}],
+                            "gpus": [{"index": 0, "model": "Tesla T4", "memory_total_mb": 15360,
+                                      "serial": "1234567890", "uuid": "GPU-1234", "driver": "535.161.07",
+                                      "pci": "00000000:02:00.0", "source": "nvidia-smi", "virtual": False}],
+                            "bmc": {"available": True, "ip": "192.0.2.50", "vendor": "Dell Inc.",
+                                    "product_id": "32", "firmware": "4.20", "source": "IPMI/ipmitool"},
+                            "notes": ["说明一", "说明二"],
+                        },
+                    },
+                },
+                {
+                    "id": "sw1", "name": "示例交换机", "region": "HQ", "os": "cisco_ios", "model": "C9300-24T",
+                    "host": "192.0.2.20", "port": 22, "username": "netadmin", "status": "ok",
+                    "status_label": "成功", "collected_at": "2026-12-28 17:00:03",
+                    "metrics": {"hardware": {
+                        "kind": "network",
+                        "asset": {"type_label": "网络设备", "platform": "网络设备", "brand": "思科 Cisco",
+                                  "model": "C9300-24T", "serial": "FOC1234ABCD", "serial_source": "设备命令",
+                                  "asset_tag": "SW-001"},
+                        "components": [{"slot": "Chassis", "name": "C9300-24T", "model": "C9300-24T",
+                                        "serial": "FOC1234ABCD", "mac": "", "vendor": "Cisco",
+                                        "description": "Cisco Catalyst 9300 24-port data only; VID: V02"}],
+                        "notes": ["使用命令 show inventory 采集到硬件部件清单"],
+                    }},
+                },
+            ],
+        }
+
+    def test_asset_info_rows_and_detail(self):
+        from netinspect.gui_assets import asset_summary_row, format_asset_detail
+        summary = self._sample_summary()
+        srv = summary["targets"][0]
+        row = asset_summary_row(srv)
+        self.assertEqual(row["name"], "示例服务器")
+        self.assertEqual(row["type"], "物理机")
+        self.assertEqual(row["serial"], "ABC1234")
+        self.assertIn("Gold 6230", row["cpu"])
+        self.assertIn("32768 MB", row["memory"])
+        self.assertIn("1/2 槽", row["memory"])
+        self.assertIn("控制器 1", row["storage"])
+        self.assertEqual(row["gpu"], "Tesla T4")
+        self.assertEqual(row["oob"], "192.0.2.50")
+        detail = format_asset_detail(srv)
+        for token in ("【资产档案】", "【CPU 硬件】", "【内存硬件】", "【物理磁盘 / 块设备】", "【RAID / 存储】",
+                      "【网卡清单】", "【GPU 卡】", "【资产采集说明】", "DIMM A1", "Tesla T4", "192.0.2.50"):
+            self.assertIn(token, detail)
+        net_row = asset_summary_row(summary["targets"][1])
+        self.assertEqual(net_row["type"], "网络设备")
+        self.assertEqual(net_row["serial"], "FOC1234ABCD")
+        self.assertEqual(net_row["storage"], "部件 1 个")
+        net_detail = format_asset_detail(summary["targets"][1])
+        self.assertIn("【硬件部件清单】（1 项）", net_detail)
+        self.assertIn("FOC1234ABCD", net_detail)
+
+    def test_load_latest_summary_and_hardware_csv(self):
+        from netinspect.gui_assets import find_latest_hardware_csv, load_latest_summary
+        import json
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            old = root / "20261228_160000"
+            new = root / "20261228_170000"
+            old.mkdir()
+            new.mkdir()
+            (old / "summary.json").write_text(json.dumps({"run_id": "old"}, ensure_ascii=False), encoding="utf-8")
+            (new / "summary.json").write_text(json.dumps(self._sample_summary(), ensure_ascii=False), encoding="utf-8")
+            (new / "hardware.csv").write_text("id\nsrv1\n", encoding="utf-8")
+            self.assertIsNone(load_latest_summary(root / "missing"))
+            loaded = load_latest_summary(root)
+            self.assertEqual(loaded["run_id"], "20261228_170000")
+            self.assertEqual(find_latest_hardware_csv(root, loaded).name, "hardware.csv")
+            (root / "latest_summary.json").write_text(json.dumps(self._sample_summary(), ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(load_latest_summary(root)["run_id"], "20261228_170000")
+            self.assertEqual(find_latest_hardware_csv(root, loaded, preferred=new / "hardware.csv"), new / "hardware.csv")
+
+    def test_latest_hardware_csv_copy_and_cleanup(self):
+        import json
+        from netinspect.cleanup import cleanup_old
+        from netinspect.runner import _update_latest
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reports = root / "reports"
+            run_dir = reports / "20261228_170000"
+            run_dir.mkdir(parents=True)
+            (run_dir / "report.html").write_text("<h1>report</h1>", encoding="utf-8")
+            (run_dir / "summary.json").write_text(json.dumps(self._sample_summary(), ensure_ascii=False), encoding="utf-8")
+            (run_dir / "hardware.csv").write_text("id\nsrv1\n", encoding="utf-8")
+            _update_latest(reports, str(run_dir / "report.html"))
+            self.assertEqual((reports / "latest_hardware.csv").read_text(encoding="utf-8"), "id\nsrv1\n")
+            # 清理旧记录时保留并同步 latest_hardware.csv
+            old = reports / "20261228_150000"
+            old.mkdir()
+            (old / "report.html").write_text("old", encoding="utf-8")
+            (old / "hardware.csv").write_text("old", encoding="utf-8")
+            res = cleanup_old(root)
+            self.assertEqual(res["kept_run"], "20261228_170000")
+            self.assertEqual((reports / "latest_hardware.csv").read_text(encoding="utf-8"), "id\nsrv1\n")
+            self.assertEqual((reports / "latest_summary.json").read_text(encoding="utf-8"),
+                             (run_dir / "summary.json").read_text(encoding="utf-8"))
+            self.assertFalse(old.exists())
+        # 首页“资产信息”按钮与窗口已接入
+        root_dir = Path(__file__).resolve().parent.parent
+        gui_src = (root_dir / "netinspect" / "gui.py").read_text(encoding="utf-8")
+        for token in ("资产信息", "show_asset_info", "AssetInfoWindow", "last_hardware_csv",
+                      "_apply_initial_geometry(root, 1180, 800, 980, 660)"):
+            self.assertIn(token, gui_src)
+        self.assertTrue((root_dir / "netinspect" / "gui_assets.py").is_file())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
