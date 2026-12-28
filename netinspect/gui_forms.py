@@ -76,6 +76,9 @@ class DeviceDialog(tk.Toplevel):
             ("port", "SSH 端口", "entry"),
             ("username", "用户名", "entry"),
             ("model", "型号/系统（默认）", "entry"),
+            ("serial", "序列号 / SN（可空，手工补录/覆盖）", "entry"),
+            ("asset_tag", "资产标签 / 资产编号（可空）", "entry"),
+            ("oob_address", "带外地址 BMC/iDRAC/iLO（可空）", "entry"),
             ("session_file", "会话文件（可选，自动读取其中保存的密码）", "session"),
             ("zabbix_host", "Zabbix 主机名（可空）", "entry"),
             ("tags", "标签（逗号分隔）", "entry"),
@@ -119,15 +122,19 @@ class DeviceDialog(tk.Toplevel):
 
         self.enabled_var = tk.BooleanVar(value=bool(data.get("enabled", True)))
         self.docker_var = tk.BooleanVar(value=bool(data.get("check_docker", False)))
+        self.hardware_var = tk.BooleanVar(value=bool(data.get("collect_hardware", True)))
         opts = tk.Frame(body, bg="#ffffff")
         opts.grid(row=(row_index + 1) // 2 + 1, column=0, columnspan=2, sticky="w", pady=(6, 0))
         tk.Checkbutton(opts, text="启用巡检", variable=self.enabled_var, bg="#ffffff",
                        activebackground="#ffffff").pack(side="left")
         tk.Checkbutton(opts, text="检查 Docker", variable=self.docker_var, bg="#ffffff",
                        activebackground="#ffffff").pack(side="left", padx=(16, 0))
+        tk.Checkbutton(opts, text="采集资产/硬件信息", variable=self.hardware_var, bg="#ffffff",
+                       activebackground="#ffffff").pack(side="left", padx=(16, 0))
 
         tip = tk.Label(body, text="带 * 为必填。类型 os：linux、huawei_vrp、h3c_comware、cisco_ios、ruijie_os、sangfor。\n"
-                                  "密码仅以加密形式保存在本机配置文件，不会写入报告或日志；会话文件可选，支持 Xshell / MobaXterm / SecureCRT。",
+                                  "密码仅以加密形式保存在本机配置文件，不会写入报告或日志；会话文件可选，支持 Xshell / MobaXterm / SecureCRT。\n"
+                                  "序列号/资产标签/带外地址为可选手工字段，留空时自动采集（序列号需 root 或免密 sudo 才能读取部分硬件信息）。",
                        bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), justify="left")
         tip.grid(row=(row_index + 1) // 2 + 2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
@@ -154,13 +161,14 @@ class DeviceDialog(tk.Toplevel):
         raw: dict[str, Any] = {}
         for key, var in self.vars.items():
             value = var.get().strip()
-            if key == "session_file":
-                raw[key] = value  # 总是写出，便于清空原有会话文件
+            if key in ("session_file", "serial", "asset_tag", "oob_address"):
+                raw[key] = value  # 总是写出，便于清空原有会话文件/手工资产字段
                 continue
             if value != "":
                 raw[key] = value
         raw["enabled"] = bool(self.enabled_var.get())
         raw["check_docker"] = bool(self.docker_var.get())
+        raw["collect_hardware"] = bool(self.hardware_var.get())
         raw["scrt_session"] = ""  # 会话文件统一由 session_file 表示
         raw["region"] = str(raw.get("region", "")).strip().upper()
         err = validate_region(raw["region"])

@@ -14,6 +14,8 @@ from ..vendors import (
     OS_CISCO, OS_H3C, OS_HUAWEI, OS_RUIJIE, OS_SANGFOR, normalize_os, os_label, vendor_commands,
 )
 from . import huawei as hw
+from .hardware import hardware_enabled
+from .net_hardware import collect_network_hardware
 
 
 # ---------------------------------------------------------------------------
@@ -692,4 +694,18 @@ def collect_network(device: Device, conn: NetworkConnection, settings: dict[str,
         metrics["config_basic"] = cfg
         if cfg.get("sysname"):
             metrics["version"]["sysname"] = cfg["sysname"]
+    # 资产档案 / 硬件清单（只读；不支持的命令只记录说明，不加入主巡检错误列表）
+    if hardware_enabled(device, settings):
+        try:
+            hw, hw_raw = collect_network_hardware(
+                device, conn, settings, metrics.get("version") or {}, version_out,
+            )
+            if hw:
+                metrics["hardware"] = hw
+                for k, v in hw_raw.items():
+                    raw[k] = v
+        except Exception as exc:  # noqa: BLE001
+            metrics["hardware"] = {
+                "kind": "network", "notes": [f"硬件信息采集异常: {type(exc).__name__}: {exc}"],
+            }
     return metrics, raw, errors

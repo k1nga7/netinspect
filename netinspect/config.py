@@ -89,6 +89,11 @@ class Device:
     watch_services: list[str] = field(default_factory=list)
     check_docker: bool = False
     cert_endpoints: list[str] = field(default_factory=list)
+    # 资产档案 / 硬件信息（手工补录字段；自动采集值在巡检报告的 hardware.asset 中）
+    asset_tag: str = ""
+    serial: str = ""  # 手工序列号（可空；填写后覆盖自动采集值）
+    oob_address: str = ""  # 带外地址 BMC/iDRAC/iLO/IPMI（可空；填写后覆盖自动采集值）
+    collect_hardware: bool = True  # 是否采集资产档案/硬件清单（只读）
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any], idx: int) -> "Device":
@@ -107,6 +112,11 @@ class Device:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", device_id):
             raise ConfigError(f"设备 id 不合法（只能小写字母/数字/-/_）: {device_id}")
         default_env = "NETINSPECT_" + re.sub(r"[^A-Za-z0-9]+", "_", device_id).upper() + "_PASSWORD"
+        raw_collect_hw = raw.get("collect_hardware", True)
+        if isinstance(raw_collect_hw, str):
+            collect_hardware = raw_collect_hw.strip().lower() not in ("0", "false", "no", "off", "否")
+        else:
+            collect_hardware = bool(raw_collect_hw)
         return cls(
             id=device_id,
             name=str(raw["name"]),
@@ -129,6 +139,10 @@ class Device:
             watch_services=[str(x) for x in raw.get("watch_services", []) or []],
             check_docker=bool(raw.get("check_docker", False)),
             cert_endpoints=[str(x) for x in raw.get("cert_endpoints", []) or []],
+            asset_tag=str(raw.get("asset_tag", "") or ""),
+            serial=str(raw.get("serial", "") or ""),
+            oob_address=str(raw.get("oob_address", "") or ""),
+            collect_hardware=collect_hardware,
         )
 
 

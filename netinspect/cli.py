@@ -86,6 +86,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"最新报告：  {paths['latest_html']}")
     print(f"JSON 数据：{paths['json']}")
     print(f"CSV 汇总： {paths['csv']}")
+    if paths.get("hardware_csv"):
+        print(f"硬件清单： {paths['hardware_csv']}")
     print("=" * 72)
     if args.open:
         try:

@@ -17,7 +17,12 @@ _ALLOWED_LINUX_PREFIXES = ("LC_ALL=C", "cat ", "printf ", "echo ", "awk ", "grep
                            "lastb", "last ", "wc ", "for ", "test ", "stat ", "date",
                            "openssl ", "readlink ", "sleep ", "ps ", "docker ", "getent ",
                            "cut ", "tr ", "sort ", "sed ", "find ", "ls ", "if ", "then ",
-                           "fi", "do ", "done", ";", "||", "&&")
+                           "fi", "do ", "done", ";", "||", "&&",
+                           # 资产档案 / 硬件清单只读采集命令
+                           "dmidecode ", "lscpu", "lsblk ", "lspci ", "ethtool ", "nvidia-smi",
+                           "ipmitool ", "racadm ", "storcli64 ", "storcli ", "perccli64 ", "perccli ",
+                           "ssacli ", "hpssacli ", "hpacucli ", "MegaCli64 ", "megacli ",
+                           "arcconf ", "mdadm ", "nvme ", "id ", "command -v ")
 
 
 class AuthFailed(Exception):

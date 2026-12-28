@@ -25,6 +25,7 @@ DEVICE_KEYS = [
     "id", "name", "region", "os", "role", "vendor", "model", "host", "port", "username",
     "password_env", "scrt_session", "password_enc", "session_file", "enabled", "tags",
     "zabbix_host", "monitored_interfaces", "watch_services", "check_docker", "cert_endpoints",
+    "asset_tag", "serial", "oob_address", "collect_hardware",
 ]
 _OS_VALUES = SUPPORTED_OS
 _BOOL_TRUE = {"1", "true", "yes", "y", "on", "是"}
@@ -35,6 +36,10 @@ _CSV_ALIASES = {
     "型号": "model", "型号/系统": "model", "地址": "host", "端口": "port", "用户名": "username",
     "密码": "password", "会话文件": "session_file", "标签": "tags", "启用": "enabled",
     "检查Docker": "check_docker", "检查docker": "check_docker", "zabbix主机": "zabbix_host",
+    "资产标签": "asset_tag", "资产编号": "asset_tag", "asset_tag": "asset_tag", "asset tag": "asset_tag",
+    "序列号": "serial", "SN": "serial", "sn": "serial", "serial": "serial",
+    "带外地址": "oob_address", "OOB地址": "oob_address", "oob_address": "oob_address", "oob": "oob_address",
+    "采集硬件": "collect_hardware", "collect_hardware": "collect_hardware",
 }
 
 
@@ -362,7 +367,7 @@ def normalize_device(raw: dict[str, Any]) -> dict[str, Any]:
                 value = [str(x).strip() for x in value if str(x).strip()]
             else:
                 value = []
-        elif key in ("enabled", "check_docker"):
+        elif key in ("enabled", "check_docker", "collect_hardware"):
             if isinstance(value, str):
                 value = value.strip().lower() in _BOOL_TRUE
             else:
@@ -373,7 +378,8 @@ def normalize_device(raw: dict[str, Any]) -> dict[str, Any]:
             except (TypeError, ValueError):
                 value = 22
         elif key in ("id", "name", "region", "os", "role", "vendor", "model", "host", "username",
-                     "password_env", "scrt_session", "password_enc", "session_file", "zabbix_host"):
+                     "password_env", "scrt_session", "password_enc", "session_file", "zabbix_host",
+                     "asset_tag", "serial", "oob_address"):
             value = str(value).strip()
         out[key] = value
     out["region"] = str(out.get("region", "")).upper()

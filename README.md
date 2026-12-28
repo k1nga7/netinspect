@@ -7,6 +7,7 @@ NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行
 
 - **网络设备（多厂商）**：华为 VRP（USG 防火墙 / S 系列交换机等）、华三 H3C Comware、思科 Cisco IOS / IOS-XE、锐捷 RGOS、深信服（AF / AC 等）；SSH 只读 `display` / `show` 命令，自动识别型号、CPU/内存、接口、路由、NTP 与基础安全配置
 - **服务器**：Linux（Ubuntu / Rocky Linux / Debian / Kali 等，SSH 只读系统查询命令）
+- **资产档案 / 硬件清单（只读）**：Linux 采集厂商/型号/SN/UUID/BIOS/主板/机箱、物理机或虚拟机识别、CPU 型号与拓扑、内存条（DIMM 槽位/容量/类型/频率/PN/SN）、物理磁盘/块设备、RAID 控制器/逻辑盘/物理盘槽位（storcli/perccli、ssacli、MegaCli、arcconf、mdadm）、网卡（PCI 型号/驱动/固件/速率/虚拟网卡）、GPU（nvidia-smi + lspci）、BMC/带外地址（ipmitool/racadm）；网络设备采集部件/S/N（华为/华三 `display device manuinfo`、思科 `show inventory` 等）；支持手工填写 SN、资产标签、带外地址
 - **监控汇总**：Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD 只读汇总。Zabbix 配置了 `ZABBIX_TOKEN`（或本地加密 Token）时走只读 API，未配置时可通过指定服务器 SSH 只读查询 Zabbix 本机数据库（仅 `SELECT`，按网段白名单与名称关键字过滤）；其他监控工具通过只读 HTTP API 拉取主机/告警摘要
 - **凭据**：支持环境变量 / `.env`、**本地加密存储的密码**（新增/编辑资产直接填写，导入模板可直接填 `password` 列）、以及终端会话文件（**Xshell（支持 7 及以上版本）`.xsh`/`.xts`**、**MobaXterm `MobaXterm.ini`**、**SecureCRT `.ini`**）。不要求填写 `.env`
 - **多区域**：区域来自资产清单（示例为 `HQ`、`BRANCH`），可在图形界面“资产管理 → 管理区域…”中**自建区域**（字母、数字、汉字、`-`、`_`，最长 16 位），资产可分配到自建区域
@@ -92,7 +93,7 @@ python -m netinspect --version
 导入模板：`config/assets.example.csv`（**UTF-8 BOM**，Excel 直接打开中文不乱码），列如下：
 
 ```
-id,name,region,os,role,model,host,port,username,password,session_file,zabbix_host,tags,enabled,check_docker
+id,name,region,os,role,model,host,port,username,password,session_file,zabbix_host,tags,enabled,check_docker,asset_tag,serial,oob_address,collect_hardware
 ```
 
 - `password`：可直接填写明文密码，**导入时立即加密**并保存为 `password_enc`，导入结果与写盘内容均不含明文；同一资产已有加密密码时，模板留空不会覆盖已有密码
@@ -100,6 +101,21 @@ id,name,region,os,role,model,host,port,username,password,session_file,zabbix_hos
 - `tags`：逗号或分号分隔（如 `hq;linux`）
 - 兼容 GBK/GB18030 编码的旧版 Excel CSV、旧列名（`password_env`、`scrt_session`）与 `*.yaml/*.yml` 设备列表
 - 导入后新增/覆盖的设备写入覆盖层（`inventory.local.yaml`）
+- 可选手工资产字段（CSV 中文列名同义支持，界面“编辑资产”中也可填写）：
+  - `serial` / `序列号` / `SN`：手工序列号；留空时显示自动采集值，填写后覆盖自动采集值
+  - `asset_tag` / `资产标签`：资产标签/资产编号
+  - `oob_address` / `带外地址`：BMC/iDRAC/iLO/IPMI 带外管理地址
+  - `collect_hardware` / `采集硬件`：`false` 可对单台设备关闭硬件清单采集（默认 `true`）
+- 全局设置 `settings.hardware_inventory: true` 控制是否采集硬件清单（默认开启），`settings.hardware_timeout: 30` 为单条硬件命令超时（秒）；采集命令均为只读，可选命令因非 root、未安装厂商工具或虚拟机环境不可用时仅在报告“资产采集说明”中提示，不影响主巡检结果和异常统计
+
+### 2.5 资产档案与硬件清单
+
+巡检报告每个对象新增“资产档案 / CPU 硬件 / 内存硬件”卡片，以及“物理磁盘 / 块设备”“RAID / 存储控制器”“RAID 逻辑盘 / 软件阵列”“RAID 物理盘 / 槽位”“网卡清单（硬件）”“GPU 卡”“内存条（DIMM）”“硬件清单 / 板卡模块”等明细表，同时输出 `hardware.csv` 汇总表（JSON 保存在 `summary.json` 的 `metrics.hardware` 中）。
+
+- **权限说明**：基础 DMI/sysfs、CPU、块设备、PCI、网卡、`lspci` 等免 root；`dmidecode`（内存条/主板/BIOS 详细信息）、大部分 RAID 厂商工具与 `ipmitool lan print` 通常需要 root 或免密 sudo。程序会在非 root 时先尝试直接执行，若失败则记录说明并保留可采集项。
+- **虚拟机**：自动识别物理机/虚拟机/容器与虚拟化平台（VMware、KVM/QEMU、Hyper-V、Xen、VirtualBox 等）；虚拟机中物理内存条/RAID/BMC 不适用或为虚拟设备，报告会标注说明，仍可采集虚拟磁盘、CPU 拓扑、vCPU、虚拟网卡与直通 GPU。
+- **GPU**：`nvidia-smi` 可用时采集型号、显存、序列号、UUID、驱动/VBIOS、温度、利用率、功耗；其他显卡仅通过 `lspci` 采集 PCI 型号与驱动。
+- **手工补录**：带外地址、SN、资产标签可在“资产管理 → 编辑选中”或资产清单中填写；手工值优先于自动采集值，并在报告中显示来源（`DMI` / `设备命令` / `手工登记` / `IPMI/ipmitool` 等）。
 
 ### 2.4 忽略项说明
 
@@ -333,12 +349,13 @@ netinspect/
     ├── latest_summary.json
     └── <巡检编号>/
         ├── report.html       # 中文 HTML 报告（页眉/页脚含版本 v0.3.8 与标语）
-        ├── summary.json      # 完整结构化数据
+        ├── summary.json      # 完整结构化数据（含 metrics.hardware 资产档案与硬件清单）
         ├── findings.csv      # 异常清单（UTF-8 BOM，Excel 可直接打开）
+        ├── hardware.csv      # 资产/硬件清单汇总（UTF-8 BOM，Excel 可直接打开）
         └── raw/<设备ID>/*.txt  # 原始命令输出（配置明文不入报告）
 ```
 
-HTML 报告包含：整体状态与统计卡片（页眉显示工具名称/版本 `NetInspect v0.3.8` 与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表、配置变更 diff、Zabbix 监控汇总（SNMP / Agent：主机可用性、当前问题、关键指标）、监控汇总（多工具：Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 的对象数、问题数与告警明细）。
+HTML 报告包含：整体状态与统计卡片（页眉显示工具名称/版本 `NetInspect v0.3.8` 与标语 `网络设备/服务器 · 只读巡检 —— by: K1nga7`）、异常汇总（可按严重级别筛选）、已忽略项（含忽略原因，不计入统计）、巡检对象状态表、各对象关键指标与明细表（含资产档案、CPU/内存硬件、内存条、物理磁盘、RAID 控制器/逻辑盘/物理盘槽位、网卡硬件、GPU 卡、网络设备硬件部件清单与资产采集说明）、配置变更 diff、Zabbix 监控汇总（SNMP / Agent：主机可用性、当前问题、关键指标）、监控汇总（多工具：Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 的对象数、问题数与告警明细）。
 
 ---
 
@@ -371,6 +388,8 @@ netinspect/
 │   ├── collectors/linux.py   # Linux 采集与解析
 │   ├── collectors/huawei.py  # 华为 VRP 采集与解析（兼容华三 Comware 输出）
 │   ├── collectors/network.py # 华三/思科/锐捷/深信服采集、通用解析与命令回退
+│   ├── collectors/hardware.py # Linux 资产档案/硬件清单采集（DMI/CPU/内存条/磁盘/RAID/网卡/GPU/BMC）
+│   ├── collectors/net_hardware.py # 网络设备硬件部件清单采集与手工资产字段合并
 │   ├── rules.py              # 规则判定（生成中文 Finding）
 │   ├── zabbix.py             # Zabbix 只读采集（API 或 SSH 只读数据库查询）
 │   ├── history.py            # SQLite 历史与配置 diff/脱敏
@@ -402,7 +421,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 51 项单测全部通过，覆盖：Linux / 华为解析与规则、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 62 项单测全部通过，覆盖：Linux / 华为解析与规则、资产档案/硬件清单解析（DMI/内存条、lscpu/cpuinfo、lsblk、lspci、网卡 ethtool、nvidia-smi GPU、storcli/perccli、ssacli、MegaCli、arcconf、mdadm、IPMI/racadm、华为/华三/思科硬件清单）、硬件采集禁用开关与手工字段覆盖、硬件报告 HTML/JSON/`hardware.csv` 渲染、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.8、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from ..config import Device
 from ..connectors import CommandFailed, LinuxConnection
+from .hardware import collect_linux_hardware, hardware_enabled
 
 # ---------------------------------------------------------------------------
 # 纯解析函数（便于离线单测）
@@ -437,6 +438,21 @@ def collect_linux(device: Device, conn: LinuxConnection, settings: dict[str, Any
             "containers": cs,
             "running": sum(1 for c in cs if c["state"] == "running"),
         }
+    # 资产档案 / 硬件清单（只读；可选命令不可用只记录说明，不影响主巡检错误列表）
+    if hardware_enabled(device, settings):
+        try:
+            hw, hw_raw = collect_linux_hardware(
+                device, conn, settings, base_memory=metrics.get("memory"),
+                base_interfaces=(metrics.get("network") or {}).get("interfaces"),
+            )
+            if hw:
+                metrics["hardware"] = hw
+                for k, v in hw_raw.items():
+                    raw[k] = v
+        except Exception as exc:  # noqa: BLE001
+            metrics["hardware"] = {
+                "kind": "linux", "notes": [f"硬件信息采集异常: {type(exc).__name__}: {exc}"],
+            }
     certs: list[dict[str, Any]] = []
     for ep in device.cert_endpoints:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+:\d+", ep):

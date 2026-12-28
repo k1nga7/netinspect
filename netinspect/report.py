@@ -42,11 +42,193 @@ def _table(title: str, columns: list[str], rows: list[list[Any]], table_id: str 
     return {"title": title, "columns": columns, "rows": [[_fmt(c) if not isinstance(c, str) else c for c in row] for row in rows], "id": table_id}
 
 
+def _join_vals(*values: Any, sep: str = " / ") -> str:
+    parts = [str(v).strip() for v in values if v not in (None, "")]
+    return sep.join(parts)
+
+
+def _unique_join(values: list[Any], sep: str = " / ") -> str:
+    out: list[str] = []
+    for v in values:
+        s = str(v or "").strip()
+        if s and s not in out:
+            out.append(s)
+    return sep.join(out)
+
+
+def _mb_to_gb(value: Any) -> float | None:
+    try:
+        return round(float(value) / 1024, 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _append_linux_hardware_view(t: TargetResult, m: dict[str, Any],
+                                cards: list[dict[str, Any]], tables: list[dict[str, Any]]) -> None:
+    hw = m.get("hardware")
+    if not isinstance(hw, dict) or not hw:
+        return
+    asset = hw.get("asset") or {}
+    cpu = hw.get("cpu") or {}
+    mem_inv = hw.get("memory") or {}
+    bmc = hw.get("bmc") or {}
+    sysinfo = m.get("system") or {}
+    if asset:
+        kind_text = _join_vals(asset.get("type_label"), asset.get("platform") if asset.get("platform") != asset.get("type_label") else "")
+        bmc_text = ""
+        if bmc.get("available"):
+            bmc_text = _join_vals(
+                bmc.get("vendor"),
+                f"Product ID {bmc.get('product_id')}" if bmc.get("product_id") else "",
+                f"固件 {bmc.get('firmware')}" if bmc.get("firmware") else "",
+                f"IPMI {bmc.get('ipmi_version')}" if bmc.get("ipmi_version") else "",
+                sep=" / ",
+            )
+        cards.append(_card("资产档案", [
+            ("设备类型", kind_text), ("品牌/厂商", asset.get("brand")), ("型号", asset.get("model") or t.model),
+            ("序列号(SN)", asset.get("serial")), ("SN 来源", asset.get("serial_source")),
+            ("UUID", asset.get("uuid")), ("资产标签", asset.get("asset_tag")),
+            ("主板", _join_vals(asset.get("board_manufacturer"), asset.get("board_model"))),
+            ("BIOS", _join_vals(asset.get("bios_vendor"), asset.get("bios_version"), asset.get("bios_date"))),
+            ("机箱类型", asset.get("chassis_type")),
+            ("操作系统", sysinfo.get("os")),
+            ("带外地址", asset.get("oob_address")), ("带外地址来源", asset.get("oob_source")),
+            ("BMC 信息", bmc_text),
+        ]))
+    if cpu:
+        cards.append(_card("CPU 硬件", [
+            ("CPU 型号", cpu.get("model")), ("架构", cpu.get("architecture")),
+            ("插槽数", cpu.get("sockets")),
+            ("每槽核心 / 线程", _join_vals(cpu.get("cores_per_socket"), cpu.get("threads_per_core"))),
+            ("物理核 / 逻辑核", _join_vals(cpu.get("physical_cores"), cpu.get("logical_cpus"))),
+            ("当前 / 最大主频(MHz)", _join_vals(cpu.get("mhz"), cpu.get("max_mhz"))),
+            ("厂商", cpu.get("vendor")),
+            ("家族 / 型号 / 步进", _join_vals(cpu.get("family"), cpu.get("model_id"), cpu.get("stepping"))),
+            ("缓存 L1d/L1i/L2/L3", _join_vals(cpu.get("cache_l1d"), cpu.get("cache_l1i"), cpu.get("cache_l2"), cpu.get("cache_l3"))),
+            ("虚拟化支持", cpu.get("virtualization")), ("Hypervisor", cpu.get("hypervisor_vendor")),
+        ]))
+    base_mem = m.get("memory") or {}
+    module_types = _unique_join([x.get("type") for x in mem_inv.get("modules") or []])
+    module_speeds = _unique_join([x.get("configured_speed") or x.get("speed") for x in mem_inv.get("modules") or []])
+    slot_text = ""
+    if mem_inv.get("slots_total"):
+        slot_text = f"{mem_inv.get('slots_used', 0)} / {mem_inv.get('slots_total')}"
+    cards.append(_card("内存硬件", [
+        ("总内存(MB)", mem_inv.get("total_mb") if mem_inv.get("total_mb") is not None else base_mem.get("mem_total_mb")),
+        ("已用内存(MB)", base_mem.get("mem_used_mb")), ("内存使用率(%)", base_mem.get("mem_used_percent")),
+        ("内存条槽位(已用/总数)", slot_text or None), ("内存条类型", module_types), ("内存条频率", module_speeds),
+    ]))
+    modules = mem_inv.get("modules") or []
+    if modules:
+        tables.append(_table(
+            "内存条（DIMM）",
+            ["槽位", "Bank", "容量(GB)", "类型", "频率", "配置频率", "厂商", "Part Number", "序列号", "Rank"],
+            [[x.get("locator"), x.get("bank_locator"), x.get("size_gb"), x.get("type"), x.get("speed"),
+              x.get("configured_speed"), x.get("manufacturer"), x.get("part_number"), x.get("serial"), x.get("rank")]
+             for x in modules],
+        ))
+    disks = hw.get("disks") or []
+    if disks:
+        tables.append(_table(
+            "物理磁盘 / 块设备",
+            ["设备", "容量(GB)", "型号", "序列号", "介质", "总线", "虚拟盘"],
+            [[d.get("path") or d.get("name"), d.get("size_gb"), _join_vals(d.get("vendor"), d.get("model"), sep=" "),
+              d.get("serial"), d.get("media"), d.get("tran"), _yesno(bool(d.get("virtual")))] for d in disks],
+        ))
+    raid = hw.get("raid") or {}
+    controllers = raid.get("controllers") or []
+    if controllers:
+        tables.append(_table(
+            "RAID / 存储控制器",
+            ["控制器 / 型号", "序列号", "固件", "状态", "来源", "PCI"],
+            [[c.get("model"), c.get("serial"), c.get("firmware"), c.get("status"), c.get("source"), c.get("pci")]
+             for c in controllers],
+        ))
+    lds = raid.get("logical_drives") or []
+    if lds:
+        rows = []
+        for ld in lds:
+            ctl = ld.get("controller")
+            ctl_text = f"控制器 {ctl}" if isinstance(ctl, int) else (ctl or "")
+            if ld.get("source") == "mdadm":
+                vd_text = ld.get("name") or ""
+                members = ld.get("member_devices") or _unique_join(
+                    [f"{m.get('device', '')}({m.get('state', '')})" for m in ld.get("members") or []], sep=", ")
+            else:
+                vd_text = f"{ld.get('dg', '')}/{ld.get('vd', '')}" if ld.get("dg") not in (None, "") else str(ld.get("vd", ""))
+                members = ld.get("name") or ld.get("member_devices") or ""
+            rows.append([ctl_text, vd_text, ld.get("raid_level"), ld.get("state_label") or ld.get("state"),
+                         ld.get("size_gb"), members])
+        tables.append(_table("RAID 逻辑盘 / 软件阵列",
+                             ["控制器", "逻辑盘", "RAID 级别", "状态", "容量(GB)", "成员 / 备注"], rows))
+    pds = raid.get("physical_drives") or []
+    if pds:
+        tables.append(_table(
+            "RAID 物理盘 / 槽位",
+            ["控制器", "槽位", "设备 / 编号", "容量(GB)", "接口 / 介质", "型号", "序列号", "状态"],
+            [[f"控制器 {p.get('controller')}" if isinstance(p.get("controller"), int) else (p.get("controller") or ""),
+              p.get("slot_label") or p.get("slot"), p.get("device") or p.get("location"),
+              p.get("size_gb"), p.get("media") or p.get("interface"), p.get("model"), p.get("serial"),
+              p.get("state_label") or p.get("state")] for p in pds],
+        ))
+    nics = hw.get("nics") or []
+    if nics:
+        tables.append(_table(
+            "网卡清单（硬件）",
+            ["接口", "PCI", "型号 / 厂商", "驱动", "固件", "速率(Mb/s)", "MAC", "状态", "虚拟"],
+            [[n.get("name"), n.get("pci"), n.get("model"), _join_vals(n.get("driver"), n.get("driver_version")),
+              n.get("firmware"), n.get("speed_mbps"), n.get("mac"), n.get("state"), _yesno(bool(n.get("virtual")))]
+             for n in nics],
+        ))
+    gpus = hw.get("gpus") or []
+    if gpus:
+        tables.append(_table(
+            "GPU 卡",
+            ["序号", "型号", "PCI", "显存(GB)", "已用显存(GB)", "序列号", "UUID", "驱动 / VBIOS",
+             "温度(℃)", "GPU 利用率(%)", "功耗(W)", "虚拟", "来源"],
+            [[g.get("index"), g.get("model"), g.get("pci") or g.get("pci_key"),
+              _mb_to_gb(g.get("memory_total_mb")), _mb_to_gb(g.get("memory_used_mb")),
+              g.get("serial"), g.get("uuid"), _join_vals(g.get("driver"), g.get("vbios")),
+              g.get("temperature_c"), g.get("utilization_gpu_percent"), g.get("power_draw_w"),
+              _yesno(bool(g.get("virtual"))), g.get("source")] for g in gpus],
+        ))
+    notes = hw.get("notes") or []
+    if notes:
+        cards.append(_card("资产采集说明", [(f"说明 {i + 1}", n) for i, n in enumerate(notes)]))
+
+
+def _append_network_hardware_view(t: TargetResult, hw: dict[str, Any], v: dict[str, Any],
+                                  cards: list[dict[str, Any]], tables: list[dict[str, Any]]) -> None:
+    asset = hw.get("asset") or {}
+    if asset:
+        cards.append(_card("资产档案", [
+            ("设备类型", asset.get("type_label")), ("厂商/品牌", asset.get("brand") or os_label(t.os)),
+            ("型号", asset.get("model") or v.get("model") or t.model),
+            ("序列号(SN)", asset.get("serial")), ("SN 来源", asset.get("serial_source")),
+            ("资产标签", asset.get("asset_tag")), ("带外地址", asset.get("oob_address")),
+            ("带外地址来源", asset.get("oob_source")),
+            ("软件版本", _join_vals(v.get("os_version") or v.get("vrp_version"), v.get("software_version"))),
+            ("系统名称", v.get("sysname")),
+        ]))
+    components = hw.get("components") or []
+    if components:
+        tables.append(_table(
+            "硬件清单 / 板卡模块",
+            ["槽位 / 名称", "型号 / 部件", "序列号", "MAC", "厂商 / 说明"],
+            [[c.get("slot") or c.get("name"), c.get("model") or c.get("name"), c.get("serial"), c.get("mac"),
+              _join_vals(c.get("vendor"), c.get("description"))] for c in components],
+        ))
+    notes = hw.get("notes") or []
+    if notes:
+        cards.append(_card("资产采集说明", [(f"说明 {i + 1}", n) for i, n in enumerate(notes)]))
+
+
 def build_target_view(t: TargetResult) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     tables: list[dict[str, Any]] = []
     m = t.metrics or {}
     if t.os == "linux" and m:
+        _append_linux_hardware_view(t, m, cards, tables)
         s = m.get("system", {})
         cards.append(_card("系统信息", [
             ("主机名", s.get("hostname")), ("操作系统", s.get("os")), ("内核", s.get("kernel")),
@@ -143,6 +325,8 @@ def build_target_view(t: TargetResult) -> dict[str, Any]:
             ("软件版本", v.get("software_version")), ("运行时长", v.get("uptime_text")),
             ("运行天数", v.get("uptime_days")), ("补丁", v.get("patch")),
         ]))
+        if isinstance(m.get("hardware"), dict):
+            _append_network_hardware_view(t, m["hardware"], v, cards, tables)
         cpu = m.get("cpu", {})
         mem = m.get("memory", {})
         mem_items: list[tuple[str, Any]] = [
@@ -232,6 +416,44 @@ def _write_raw(result: RunResult, raw_root: Path, save_raw: bool) -> None:
                 pass
 
 
+def _write_hardware_csv(result: RunResult, path: Path) -> None:
+    headers = [
+        "对象ID", "对象名称", "区域", "硬件采集类型", "设备类型/虚拟化", "品牌/厂商", "型号",
+        "序列号(SN)", "SN来源", "资产标签", "UUID", "带外地址", "带外地址来源",
+        "CPU型号", "CPU插槽", "物理核", "逻辑核", "总内存(MB)", "内存条(已用/总数)", "内存条类型",
+        "RAID控制器数", "RAID逻辑盘数", "RAID物理盘槽位数", "块设备/磁盘数", "网卡数", "GPU数",
+        "网络设备部件数", "采集说明",
+    ]
+    with path.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(headers)
+        for t in result.targets:
+            m = t.metrics or {}
+            hw = m.get("hardware") if isinstance(m.get("hardware"), dict) else {}
+            asset = hw.get("asset") or {}
+            cpu = hw.get("cpu") or {}
+            mem_inv = hw.get("memory") or {}
+            raid = hw.get("raid") or {}
+            base_mem = m.get("memory") or {}
+            modules = mem_inv.get("modules") or []
+            slots = f"{mem_inv.get('slots_used', 0)}/{mem_inv.get('slots_total')}" if mem_inv.get("slots_total") else ""
+            total_mem = mem_inv.get("total_mb") if mem_inv.get("total_mb") is not None else base_mem.get("mem_total_mb")
+            notes = "；".join(hw.get("notes") or []) if hw else "未采集硬件信息"
+            writer.writerow([
+                t.id, t.name, t.region, hw.get("kind", ""), asset.get("type_label", ""),
+                asset.get("brand", ""), asset.get("model") or t.model, asset.get("serial", ""),
+                asset.get("serial_source", ""), asset.get("asset_tag", ""), asset.get("uuid", ""),
+                asset.get("oob_address", ""), asset.get("oob_source", ""),
+                cpu.get("model", ""), cpu.get("sockets", ""), cpu.get("physical_cores", ""),
+                cpu.get("logical_cpus", ""), total_mem, slots,
+                _unique_join([x.get("type") for x in modules]),
+                len(raid.get("controllers") or []), len(raid.get("logical_drives") or []),
+                len(raid.get("physical_drives") or []), len(hw.get("disks") or []),
+                len(hw.get("nics") or []), len(hw.get("gpus") or []),
+                len(hw.get("components") or []), notes,
+            ])
+
+
 def generate_reports(result: RunResult, out_dir: Path, save_raw: bool = True) -> dict[str, str]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -271,5 +493,8 @@ def generate_reports(result: RunResult, out_dir: Path, save_raw: bool = True) ->
                 f["severity_label"], f["region"], f["target_name"], f["source"], f["category"], f["rule_id"],
                 f["title"], f["detail"], _fmt(f.get("actual")), _fmt(f.get("expected")), f["suggestion"],
             ])
+    hardware_csv_path = out_dir / "hardware.csv"
+    _write_hardware_csv(result, hardware_csv_path)
     _write_raw(result, out_dir / "raw", save_raw)
-    return {"html": str(html_path), "json": str(json_path), "csv": str(csv_path), "dir": str(out_dir)}
+    return {"html": str(html_path), "json": str(json_path), "csv": str(csv_path),
+            "hardware_csv": str(hardware_csv_path), "dir": str(out_dir)}

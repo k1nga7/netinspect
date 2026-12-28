@@ -2141,5 +2141,640 @@ class BrandingAndVersionTests(unittest.TestCase):
             self.assertIn("Copyright (C) 2026 k1nga7", text)
 
 
+_SAMPLE_DMI = """# dmidecode 3.5
+Getting SMBIOS data from sysfs.
+SMBIOS 3.2.0 present.
+
+Handle 0x0000, DMI type 0, 26 bytes
+BIOS Information
+\tVendor: Dell Inc.
+\tVersion: 2.10.0
+\tRelease Date: 01/01/2025
+\tBIOS Revision: 2.10
+
+Handle 0x0100, DMI type 1, 27 bytes
+System Information
+\tManufacturer: Dell Inc.
+\tProduct Name: PowerEdge R740
+\tVersion: Not Specified
+\tSerial Number: ABC1234
+\tUUID: 4c4c4544-0031-3510-8048-b4c04f4a3332
+\tSKU Number: SKU=NotProvided
+\tFamily: PowerEdge
+
+Handle 0x0200, DMI type 2, 15 bytes
+Base Board Information
+\tManufacturer: Dell Inc.
+\tProduct Name: 0XD58N
+\tSerial Number: /7B12345/CN123/
+
+Handle 0x0300, DMI type 3, 22 bytes
+Chassis Information
+\tManufacturer: Dell Inc.
+\tType: Rack Mount Chassis
+\tSerial Number: CN7012345
+\tAsset Tag: ASSET-001
+
+Handle 0x0400, DMI type 4, 48 bytes
+Processor Information
+\tSocket Designation: CPU1
+\tManufacturer: Intel(R) Corporation
+\tVersion: Intel(R) Xeon(R) Gold 6230 CPU @ 2.10GHz
+\tMax Speed: 4000 MHz
+\tCurrent Speed: 2100 MHz
+\tCore Count: 20
+\tCore Enabled: 20
+\tThread Count: 40
+\tStatus: Populated, Enabled
+
+Handle 0x1000, DMI type 17, 84 bytes
+Memory Device
+\tLocator: DIMM A1
+\tBank Locator: NODE 1
+\tSize: 16384 MB
+\tForm Factor: DIMM
+\tType: DDR4
+\tSpeed: 2933 MT/s
+\tManufacturer: Samsung
+\tSerial Number: 12345678
+\tPart Number: M393A2K43CB2-CTD
+\tConfigured Memory Speed: 2666 MT/s
+\tRank: 2
+
+Handle 0x1001, DMI type 17, 84 bytes
+Memory Device
+\tLocator: DIMM A2
+\tBank Locator: NODE 1
+\tSize: No Module Installed
+
+Handle 0x2000, DMI type 38, 18 bytes
+IPMI Device Information
+\tInterface Type: KCS (Keyboard Control Style)
+\tIPMI Version: 2.0
+\tBMC Firmware Revision: 4.20
+"""
+_SAMPLE_LSCPU = """Architecture:                    x86_64
+CPU(s):                          40
+Thread(s) per core:              2
+Core(s) per socket:              20
+Socket(s):                       1
+NUMA node(s):                    1
+Vendor ID:                       GenuineIntel
+CPU family:                      6
+Model:                           85
+Model name:                      Intel(R) Xeon(R) Gold 6230 CPU @ 2.10GHz
+Stepping:                        7
+CPU MHz:                         2100.000
+CPU max MHz:                     4000.0000
+Virtualization:                  VT-x
+L1d cache:                       640 KiB
+L1i cache:                       640 KiB
+L2 cache:                        20 MiB
+L3 cache:                        27.5 MiB
+"""
+_SAMPLE_LSBLK = ('{"blockdevices": ['
+                 '{"name":"sda","kname":"sda","path":"/dev/sda","type":"disk","size":1920383410176,'
+                 '"model":"ST2000NM0033-9ZM","serial":"Z1F12345","rota":true,"tran":"sata","vendor":"ATA","rev":"SN05",'
+                 '"children":[{"name":"sda1","type":"part","size":100}]},'
+                 '{"name":"nvme0n1","kname":"nvme0n1","path":"/dev/nvme0n1","type":"disk","size":1024209543168,'
+                 '"model":"INTEL SSDPE2KX010T8","serial":"BTAL1234","rota":false,"tran":"nvme","vendor":"","rev":"V1"}]}')
+_SAMPLE_LSPCI = """00:00.0 Host bridge [0600]: Intel Corporation Sky Lake-E DMI3 Registers [8086:2020] (rev 04)
+\tSubsystem: Dell Device [1028:0000]
+01:00.0 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+\tSubsystem: Dell Gigabit 4P I350-t rNDC [1028:1f60]
+\tKernel driver in use: igb
+\tKernel modules: igb
+02:00.0 3D controller [0302]: NVIDIA Corporation TU104GL [Tesla T4] [10de:1eb8] (rev a1)
+\tSubsystem: NVIDIA Corporation Device [10de:12a2]
+\tKernel driver in use: nvidia
+\tKernel modules: nvidia
+03:00.0 RAID bus controller [0104]: Broadcom / LSI MegaRAID SAS-3 3108 [Invader] [1000:005d] (rev 02)
+\tSubsystem: Dell PERC H730P Mini [1028:1f38]
+\tKernel driver in use: megaraid_sas
+04:00.0 VGA compatible controller [0300]: Matrox Electronics Systems Ltd. Integrated Matrox G200eW3 [102b:0536] (rev 04)
+\tKernel driver in use: mgag200
+"""
+_SAMPLE_NIC = """@@NIC eth0@@
+address=aa:bb:cc:dd:ee:ff
+operstate=up
+mtu=1500
+speed=1000
+pci=0000:01:00.0
+driver=igb
+ethtool_i.driver: igb
+ethtool_i.version: 5.6.0-k
+ethtool_i.firmware-version: 1.63, 0x80000a5e
+ethtool_i.bus-info: 0000:01:00.0
+ethtool.Speed:1000Mb/s
+ethtool.Duplex:Full
+ethtool.Linkdetected:yes
+"""
+_SAMPLE_NVIDIA = ("0, Tesla T4, 1234567890, GPU-1234-5678, 15360, 512, 535.161.07, "
+                  "90.04.49.00.01, 00000000:02:00.0, 42, 5, 25.50\n")
+_SAMPLE_STORCLI_CTRL = """CLI Version = 007.1017.0000.0000
+Controller = 0
+Status = Success
+Description = Show Controller Information Succeeded.
+
+Controller information
+---------------------
+Ctrl Status = OK
+Ctrl Model = AVAGO MegaRAID SAS 9440-8i
+Ctrl Serial Number = SK12345678
+Firmware Version = 51.16.0-4079
+"""
+_SAMPLE_STORCLI_VD = """Controller = 0
+Status = Success
+
+-------------
+DG/VD TYPE  State Access Consist Cache Cac sCC     Size Name
+-------------
+0/0   RAID1 Optl  RW     Yes     RWBD  -   ON  893.250 GB
+0/1   RAID5 Optl  RW     Yes     RWBD  -   ON  1.456 TB data
+"""
+_SAMPLE_STORCLI_PD = """Controller = 0
+Status = Success
+
+EID:Slt DID State DG     Size Intf Med SED PI SeSz Model                  Sp Type
+-------------------------------------------------------------------------------
+1:0       8 UGood -  3.637 TB SATA HDD N   N  512B ST4000NM0035-1V4107  U  -
+1:1       9 Onln  0  1.091 TB SAS  HDD -   -  512B ST1200MM0009          -  -
+"""
+_SAMPLE_SSACLI = """Smart Array P440ar in Slot 0 (Embedded)
+   Bus Interface: PCI
+   Serial Number: 2M12345678
+   Controller Status: OK
+   Firmware Version: 8.32
+   Array A (SAS, Unused Space: 0  MB)
+      Logical Drive 1 (893.2 GB, RAID 1, OK)
+      physicaldrive 1I:1:1 (port 1I:box 1:bay 1, SAS HDD, 1.2 TB, OK)
+         Serial Number: S12345
+         Model: HP EG1200JETKA
+         Firmware Revision: HPD6
+      physicaldrive 1I:1:2 (port 1I:box 1:bay 2, SATA SSD, 480 GB, OK)
+         Serial Number: S67890
+         Model: HP MK0480
+"""
+_SAMPLE_MEGA_PD = """Adapter #0
+Enclosure Device ID: 252
+Slot Number: 0
+Device Id: 8
+Media Type: HDD
+Raw Size: 1.091 TB [0x117300000 Sectors]
+Coerced Size: 1.090 TB [0x117000000 Sectors]
+Firmware state: Onln, Spun Up
+PD Type: SAS
+Model Number: ST1200MM0009
+Serial Number: S401ABCD
+Drive Temperature : 32C (89.60 F)
+
+Enclosure Device ID: 252
+Slot Number: 1
+Device Id: 9
+Media Type: SSD
+Raw Size: 446.625 GB [0x37D800000 Sectors]
+Firmware state: Online, Spun Up
+Model Number: INTEL SSDSC2KB480G8
+Serial Number: BTAL1234
+"""
+_SAMPLE_MEGA_LD = """Adapter #0
+Virtual Drive: 0 (Target Id: 0)
+Name                :root
+RAID Level          : Primary-1, Secondary-0, RAID Level Qualifier-0
+Size                : 893.25 GB
+State               : Optimal
+Number Of Drives    : 2
+"""
+_SAMPLE_MDADM = """@@MD /dev/md0@@
+/dev/md0:
+           Version : 1.2
+        Raid Level : raid1
+        Array Size : 976630272 (931.39 GiB 1000.07 GB)
+      Raid Devices : 2
+     Total Devices : 2
+             State : clean
+    Active Devices : 2
+   Working Devices : 2
+    Failed Devices : 0
+     Spare Devices : 0
+    Number   Major   Minor   RaidDevice State
+       0       8        1        0      active sync   /dev/sda1
+       1       8       17        1      active sync   /dev/sdb1
+"""
+_SAMPLE_IPMI_MC = """Manufacturer: Dell Inc.
+Product ID: 32
+Firmware Revision: 4.20
+IPMI Version: 2.0
+"""
+_SAMPLE_IPMI_LAN = """Channel : 1
+IP Address : 192.0.2.50
+Subnet Mask : 255.255.255.0
+Gateway IP Address : 192.0.2.1
+MAC Address : aa:bb:cc:dd:ee:ff
+IP Address Source : Static
+"""
+_SAMPLE_MANU = """Slot 0:
+DEVICE_NAME          : S5731S-H
+DEVICE_SERIAL_NUMBER : 2102351234567890
+MAC_ADDRESS          : 00e0-fc12-3456
+MANUFACTURER         : Huawei Technologies Co., Ltd.
+MANUFACTURING_DATE   : 2024-01-01
+
+FAN 1:
+DEVICE_NAME          : FAN-12A
+DEVICE_SERIAL_NUMBER : 2102311234567890
+MANUFACTURER         : Huawei Technologies Co., Ltd.
+"""
+_SAMPLE_CISCO_INV = """NAME: "Chassis", DESCR: "Cisco Catalyst 9300 24-port data only"
+PID: C9300-24T        , VID: V02  , SN: FOC1234ABCD
+
+NAME: "Switch 1 - Power Supply 1", DESCR: "Cisco Catalyst 9300 350W AC Power Supply"
+PID: PWR-C1-350WAC    , VID: V02  , SN: LIT1234ABCD
+"""
+
+
+class HardwareParserTests(unittest.TestCase):
+    def test_dmidecode_memory_and_ipmi(self):
+        from netinspect.collectors import hardware as h
+        parsed = h.parse_dmidecode(_SAMPLE_DMI)
+        self.assertEqual(parsed["system"]["manufacturer"], "Dell Inc.")
+        self.assertEqual(parsed["system"]["product"], "PowerEdge R740")
+        self.assertEqual(parsed["system"]["serial"], "ABC1234")
+        self.assertEqual(parsed["chassis"]["asset_tag"], "ASSET-001")
+        self.assertEqual(parsed["bios"]["version"], "2.10.0")
+        self.assertEqual(parsed["ipmi"]["bmc_firmware_revision"], "4.20")
+        mem = h.parse_memory_modules(parsed["memory_devices"])
+        self.assertEqual(mem["slots_total"], 2)
+        self.assertEqual(mem["slots_used"], 1)
+        self.assertEqual(mem["modules"][0]["locator"], "DIMM A1")
+        self.assertEqual(mem["modules"][0]["size_gb"], 16.0)
+        self.assertEqual(mem["modules"][0]["type"], "DDR4")
+        self.assertEqual(mem["modules"][0]["part_number"], "M393A2K43CB2-CTD")
+        self.assertEqual(h.size_to_gb("1.2 TB"), 1228.8)
+
+    def test_cpu_and_virtualization(self):
+        from netinspect.collectors import hardware as h
+        cpu = h.parse_lscpu(_SAMPLE_LSCPU)
+        self.assertEqual(cpu["model"], "Intel(R) Xeon(R) Gold 6230 CPU @ 2.10GHz")
+        self.assertEqual((cpu["sockets"], cpu["physical_cores"], cpu["logical_cpus"]), (1, 20, 40))
+        self.assertEqual(cpu["virtualization"], "VT-x")
+        self.assertEqual(cpu["cache_l3"], "27.5 MiB")
+        self.assertEqual(h.parse_lscpu("not lscpu"), {})
+        ci = ("processor\t: 0\nvendor_id\t: GenuineIntel\nmodel name\t: Example CPU\nphysical id\t: 0\n"
+              "core id\t\t: 0\nsiblings\t: 4\ncpu cores\t: 2\ncpu MHz\t\t: 2400.000\n\n"
+              "processor\t: 1\nvendor_id\t: GenuineIntel\nmodel name\t: Example CPU\nphysical id\t: 0\n"
+              "core id\t\t: 1\nsiblings\t: 4\ncpu cores\t: 2\ncpu MHz\t\t: 2400.000\n")
+        c2 = h.parse_cpuinfo(ci)
+        self.assertEqual(c2["logical_cpus"], 2)
+        self.assertEqual(c2["physical_cores"], 2)
+        self.assertEqual(h.detect_virtualization("none\n", {"manufacturer": "Dell Inc.", "product": "PowerEdge"})["type"], "physical")
+        v = h.detect_virtualization("vmware\n", {})
+        self.assertEqual((v["type"], v["platform"]), ("virtual", "VMware"))
+        self.assertEqual(h.detect_virtualization("docker\n", {})["type"], "container")
+        # systemd-detect-virt 不可用时根据 DMI 识别
+        dmi_vm = {"manufacturer": "QEMU", "product": "Standard PC (Q35 + ICH9, 2009)"}
+        self.assertEqual(h.detect_virtualization("", dmi_vm)["platform"], "KVM/QEMU")
+
+    def test_disks_pci_nics_gpus(self):
+        from netinspect.collectors import hardware as h
+        disks = h.parse_lsblk_json(_SAMPLE_LSBLK)
+        self.assertEqual(len(disks), 2)
+        self.assertEqual(disks[0]["media"], "HDD")
+        self.assertEqual(disks[1]["media"], "NVMe SSD")
+        self.assertEqual(disks[0]["vendor"], "")
+        pairs = ('NAME="sda" KNAME="sda" PATH="/dev/sda" TYPE="disk" SIZE="1000000000" '
+                 'MODEL="Demo Disk" SERIAL="SN1" ROTA="1" TRAN="sata" VENDOR="" REV="1"\n')
+        pd = h.parse_lsblk_pairs(pairs)
+        self.assertEqual(pd[0]["model"], "Demo Disk")
+        pci = h.parse_lspci_nnk(_SAMPLE_LSPCI)
+        nic_pci = next(d for d in pci if d["class_id"] == "0200")
+        self.assertEqual(nic_pci["description"], "Intel Corporation I350 Gigabit Network Connection")
+        self.assertEqual(nic_pci["vendor_device"], "8086:1521")
+        self.assertEqual(nic_pci["driver"], "igb")
+        nics = h.build_nics(h._parse_nic_sysfs(_SAMPLE_NIC), pci,
+                            [{"name": "eth0", "state": "UP", "mac": "aa:bb:cc:dd:ee:ff", "ipv4": ["192.0.2.10/24"]}])
+        self.assertEqual(len(nics), 1)
+        self.assertEqual(nics[0]["driver"], "igb")
+        self.assertEqual(nics[0]["speed_mbps"], 1000)
+        self.assertEqual(nics[0]["firmware"], "1.63, 0x80000a5e")
+        self.assertFalse(nics[0]["virtual"])
+        smi = h.parse_nvidia_smi(_SAMPLE_NVIDIA)
+        gpus = h.build_gpus(smi, pci)
+        self.assertEqual(gpus[0]["model"], "Tesla T4")
+        self.assertEqual(gpus[0]["vendor"], "NVIDIA")
+        self.assertEqual(gpus[0]["memory_total_mb"], 15360.0)
+        self.assertEqual(gpus[0]["pci_key"], "02:00.0")
+        self.assertEqual(gpus[0]["serial"], "1234567890")
+        self.assertEqual(gpus[1]["source"], "lspci")
+        self.assertIn("Matrox", gpus[1]["model"])
+
+    def test_raid_parsers(self):
+        from netinspect.collectors import hardware as h
+        c = h.parse_storcli_controllers(_SAMPLE_STORCLI_CTRL)
+        self.assertEqual((c[0]["model"], c[0]["serial"], c[0]["status"]), ("AVAGO MegaRAID SAS 9440-8i", "SK12345678", "OK"))
+        lds = h.parse_storcli_vds(_SAMPLE_STORCLI_VD)
+        self.assertEqual(len(lds), 2)
+        self.assertEqual((lds[0]["raid_level"], lds[0]["state_label"], lds[1]["size_gb"]), ("RAID1", "正常", 1490.94))
+        self.assertEqual(lds[1]["name"], "data")
+        pds = h.parse_storcli_pds(_SAMPLE_STORCLI_PD)
+        self.assertEqual(len(pds), 2)
+        self.assertEqual(pds[0]["slot_label"], "1:0")
+        self.assertEqual(pds[0]["model"], "ST4000NM0035-1V4107")
+        self.assertEqual(pds[0]["size_gb"], 3724.29)
+        self.assertEqual(pds[0]["state_label"], "正常(未配置)")
+        ssa = h.parse_ssacli_detail(_SAMPLE_SSACLI)
+        self.assertEqual(ssa["controllers"][0]["serial"], "2M12345678")
+        self.assertEqual(ssa["logical_drives"][0]["raid_level"], "RAID 1")
+        self.assertEqual(ssa["physical_drives"][0]["slot_label"], "1I:1:1")
+        self.assertEqual(ssa["physical_drives"][0]["model"], "HP EG1200JETKA")
+        self.assertEqual(ssa["physical_drives"][1]["media"], "SATA SSD")
+        self.assertEqual(h.parse_megacli_adp("Adapter #0\nProduct Name: Demo RAID\nSerial Number: ABC\nFW Version: 1.0\n")[0]["model"], "Demo RAID")
+        mpd = h.parse_megacli_pds(_SAMPLE_MEGA_PD)
+        self.assertEqual(len(mpd), 2)
+        self.assertEqual(mpd[0]["slot_label"], "252:0")
+        self.assertEqual(mpd[0]["serial"], "S401ABCD")
+        self.assertEqual(mpd[0]["temperature_c"], 32)
+        self.assertEqual(mpd[1]["size_text"], "446.625 GB")
+        mld = h.parse_megacli_vds(_SAMPLE_MEGA_LD)
+        self.assertEqual((mld[0]["raid_level"], mld[0]["state_label"], mld[0]["size_gb"]), ("RAID1", "正常", 893.25))
+        md = h.parse_mdadm_detail(_SAMPLE_MDADM)
+        self.assertEqual(len(md), 1)
+        self.assertEqual(md[0]["raid_level"], "RAID1")
+        self.assertEqual(md[0]["size_gb"], 1000.07)
+        self.assertEqual(len(md[0]["members"]), 2)
+        self.assertEqual(md[0]["member_devices"], "/dev/sda1, /dev/sdb1")
+        arc = h.parse_arcconf_config("Controller information\n   Controller Status : Optimal\n"
+                                     "   Controller Model : Adaptec SmartRAID 3154-8i\n"
+                                     "   Controller Serial Number : 7654321\n"
+                                     "Logical device information\n   Logical device number 0\n"
+                                     "      RAID level : 1\n      Status of Logical Device : Optimal\n"
+                                     "      Size : 953869 MB\nPhysical Device information\n"
+                                     "   Physical Device 0\n      Reported Location : Enclosure 0, Slot 0\n"
+                                     "      Model : ST1200MM0009\n      Serial Number : S123\n"
+                                     "      Size : 1.2 TB\n      State : Online\n")
+        self.assertEqual(arc["controllers"][0]["model"], "Adaptec SmartRAID 3154-8i")
+        self.assertEqual(arc["logical_drives"][0]["state_label"], "正常")
+        self.assertEqual(arc["physical_drives"][0]["model"], "ST1200MM0009")
+
+    def test_bmc_and_sysfs(self):
+        from netinspect.collectors import hardware as h
+        raw = h.parse_dmi_sysfs("sys_vendor=Dell Inc.\nproduct_name=PowerEdge R740\nproduct_serial=ABC1234\n"
+                                "product_uuid=4c4c4544-0031-3510-8048-b4c04f4a3332\n")
+        self.assertEqual(raw["sys_vendor"], "Dell Inc.")
+        mc = h.parse_ipmi_mc(_SAMPLE_IPMI_MC)
+        lan = h.parse_ipmi_lan(_SAMPLE_IPMI_LAN)
+        self.assertEqual(mc["vendor"], "Dell Inc.")
+        self.assertEqual((lan["ip"], lan["gateway"], lan["mac"]), ("192.0.2.50", "192.0.2.1", "aa:bb:cc:dd:ee:ff"))
+        rac = h.parse_racadm_niccfg("IPv4 Address = 192.0.2.60\nSubnet Mask = 255.255.255.0\nGateway = 192.0.2.1\n")
+        self.assertEqual(rac["ip"], "192.0.2.60")
+        self.assertEqual(h.parse_ipmi_lan("IP Address : 0.0.0.0\n")["ip"], "")
+
+    def test_network_hardware_parsers(self):
+        from netinspect.collectors import net_hardware as nh
+        comps = nh.parse_manuinfo(_SAMPLE_MANU)
+        self.assertEqual(len(comps), 2)
+        self.assertEqual(comps[0]["slot"], "Slot 0")
+        self.assertEqual(comps[0]["model"], "S5731S-H")
+        self.assertEqual(comps[0]["serial"], "2102351234567890")
+        self.assertEqual(comps[0]["mac"], "00e0-fc12-3456")
+        self.assertEqual(comps[0]["description"], "2024-01-01")
+        self.assertEqual(comps[1]["slot"], "FAN 1")
+        cisc = nh.parse_cisco_inventory(_SAMPLE_CISCO_INV)
+        self.assertEqual(len(cisc), 2)
+        self.assertEqual((cisc[0]["slot"], cisc[0]["model"], cisc[0]["serial"]), ("Chassis", "C9300-24T", "FOC1234ABCD"))
+        self.assertIn("VID: V02", cisc[0]["description"])
+        self.assertEqual(nh.extract_serial_from_version("System serial number: ABC98765\n"), "ABC98765")
+
+
+class HardwareCollectorTests(unittest.TestCase):
+    def test_collect_linux_hardware_with_fake_connection(self):
+        from netinspect.collectors import hardware as h
+
+        class FakeConn:
+            def exec(self, command, timeout=None):
+                if "for t in " in command and "command -v" in command:
+                    tools = ["dmidecode", "lscpu", "lsblk", "lspci", "ethtool", "nvidia-smi",
+                             "ipmitool", "storcli64", "mdadm", "systemd-detect-virt"]
+                    return "uid=0\n" + "\n".join(f"{t}=/usr/sbin/{t}" for t in tools) + "\n"
+                if "for f in sys_vendor" in command:
+                    return ("sys_vendor=Dell Inc.\nproduct_name=PowerEdge R740\nproduct_version=\n"
+                            "product_serial=ABC1234\nproduct_uuid=4c4c4544-0031-3510-8048-b4c04f4a3332\n"
+                            "board_vendor=Dell Inc.\nboard_name=0XD58N\nboard_serial=/7B12345/CN123/\n"
+                            "bios_vendor=Dell Inc.\nbios_version=2.10.0\nbios_date=01/01/2025\n")
+                if "systemd-detect-virt" in command:
+                    return "none\n"
+                if "dmidecode -q" in command:
+                    return _SAMPLE_DMI
+                if "lscpu" in command:
+                    return _SAMPLE_LSCPU
+                if "lsblk -J" in command:
+                    return _SAMPLE_LSBLK
+                if "lspci -nnk" in command:
+                    return _SAMPLE_LSPCI
+                if "/sys/class/net" in command:
+                    return _SAMPLE_NIC
+                if "nvidia-smi" in command:
+                    return _SAMPLE_NVIDIA
+                if "storcli64 /call show" in command:
+                    return _SAMPLE_STORCLI_CTRL
+                if "storcli64 /call/vall show" in command:
+                    return _SAMPLE_STORCLI_VD
+                if "storcli64 /call/eall/sall show" in command:
+                    return _SAMPLE_STORCLI_PD
+                if "mdadm --detail" in command:
+                    return _SAMPLE_MDADM
+                if "ipmitool mc info" in command:
+                    return _SAMPLE_IPMI_MC
+                if "ipmitool lan print" in command:
+                    return _SAMPLE_IPMI_LAN
+                raise CommandFailed("unexpected command: " + command[:60])
+
+        dev = _dev(id="hw1", name="硬件测试机", asset_tag="", serial="MANUALSN", oob_address="192.0.2.99")
+        hw, raw = h.collect_linux_hardware(dev, FakeConn(), {"hardware_timeout": 5})
+        self.assertEqual(hw["kind"], "linux")
+        asset = hw["asset"]
+        self.assertEqual(asset["serial"], "MANUALSN")
+        self.assertEqual(asset["serial_auto"], "ABC1234")
+        self.assertEqual(asset["serial_source"], "手工登记")
+        self.assertEqual(asset["asset_tag"], "ASSET-001")
+        self.assertEqual(asset["oob_address"], "192.0.2.99")
+        self.assertEqual(asset["oob_source"], "手工登记")
+        self.assertEqual(asset["type"], "physical")
+        self.assertEqual(asset["brand"], "Dell Inc.")
+        self.assertEqual(asset["model"], "PowerEdge R740")
+        self.assertEqual(hw["cpu"]["sockets"], 1)
+        self.assertEqual(hw["memory"]["slots_used"], 1)
+        self.assertEqual(hw["memory"]["modules"][0]["part_number"], "M393A2K43CB2-CTD")
+        self.assertEqual(len(hw["disks"]), 2)
+        self.assertEqual(hw["raid"]["controllers"][0]["model"], "AVAGO MegaRAID SAS 9440-8i")
+        self.assertEqual(len(hw["raid"]["logical_drives"]), 3)  # storcli 2 个 + mdadm 1 个
+        self.assertEqual(len(hw["raid"]["physical_drives"]), 2)
+        self.assertEqual(hw["nics"][0]["model"], "Intel Corporation I350 Gigabit Network Connection")
+        self.assertEqual(hw["gpus"][0]["model"], "Tesla T4")
+        self.assertEqual(hw["bmc"]["ip"], "192.0.2.50")
+        self.assertTrue(raw.get("hw_dmidecode"))
+        self.assertFalse(any("采集异常" in n for n in hw["notes"]))
+
+    def test_hardware_enabled_switch(self):
+        from netinspect.collectors import hardware as h
+        self.assertTrue(h.hardware_enabled(_dev(), {}))
+        self.assertFalse(h.hardware_enabled(_dev(collect_hardware=False), {}))
+        self.assertFalse(h.hardware_enabled(_dev(), {"hardware_inventory": False}))
+        self.assertFalse(h.hardware_enabled(_dev(), {"hardware_inventory": "false"}))
+
+    def test_collect_network_hardware_with_fake_connection(self):
+        from netinspect.collectors import net_hardware as nh
+
+        class FakeConn:
+            def __init__(self, outputs):
+                self.outputs = outputs
+
+            def send(self, command, timeout=None):
+                if command in self.outputs:
+                    return self.outputs[command]
+                raise CommandFailed("unsupported: " + command)
+
+        dev = _dev(id="sw1", name="核心交换机", os="cisco_ios", role="switch", model="C9300-24T",
+                   asset_tag="A-001", oob_address="192.0.2.250")
+        hw, raw = nh.collect_network_hardware(
+            dev, FakeConn({"show inventory": _SAMPLE_CISCO_INV}),
+            {"hardware_timeout": 5}, {"model": "C9300-24T", "os_version": "17.9.4"}, "")
+        self.assertEqual(hw["kind"], "network")
+        self.assertEqual(hw["asset"]["brand"], "思科 Cisco")
+        self.assertEqual(hw["asset"]["serial"], "FOC1234ABCD")
+        self.assertEqual(hw["asset"]["asset_tag"], "A-001")
+        self.assertEqual(hw["asset"]["oob_address"], "192.0.2.250")
+        self.assertEqual(len(hw["components"]), 2)
+        self.assertTrue(raw.get("hw_inventory"))
+        dev_h = _dev(id="sw2", name="华为交换机", os="huawei_vrp", role="switch", model="S5731S-H")
+        hw2, _ = nh.collect_network_hardware(dev_h, FakeConn({"display device manuinfo": _SAMPLE_MANU}),
+                                             {"hardware_timeout": 5}, {"model": "S5731S-H"}, "")
+        self.assertEqual(hw2["components"][0]["slot"], "Slot 0")
+        self.assertEqual(hw2["asset"]["brand"], "华为 Huawei")
+        # 不支持硬件命令时不抛异常，仅说明
+        hw3, _ = nh.collect_network_hardware(dev, FakeConn({}), {"hardware_timeout": 5}, {"model": "C9300-24T"}, "")
+        self.assertEqual(hw3["components"], [])
+        self.assertTrue(any("未获取到硬件部件清单" in n for n in hw3["notes"]))
+
+
+class HardwareConfigReportTests(unittest.TestCase):
+    def test_manual_fields_overlay_and_import(self):
+        from netinspect.overlay import (
+            empty_overlay, import_devices, load_overlay, normalize_device, save_overlay,
+            upsert_device, validate_device,
+        )
+        raw = {"id": "d1", "name": "服务器一", "region": "HQ", "os": "linux", "host": "192.0.2.1",
+               "asset_tag": "A001", "serial": "SN001", "oob_address": "192.0.2.200", "collect_hardware": "false"}
+        dev = normalize_device(raw)
+        self.assertEqual((dev["asset_tag"], dev["serial"], dev["oob_address"]), ("A001", "SN001", "192.0.2.200"))
+        self.assertIs(dev["collect_hardware"], False)
+        self.assertEqual(validate_device(dev), [])
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "inventory.local.yaml"
+            ov = empty_overlay()
+            upsert_device(ov, dev)
+            save_overlay(p, ov)
+            loaded = load_overlay(p)
+            self.assertEqual(loaded["devices"][0]["serial"], "SN001")
+            self.assertIs(loaded["devices"][0]["collect_hardware"], False)
+            csv_path = Path(td) / "assets.csv"
+            csv_path.write_text(
+                "ID,名称,区域,类型,地址,资产标签,序列号,带外地址,采集硬件\n"
+                "d2,服务器二,HQ,linux,192.0.2.2,A002,SN002,192.0.2.201,是\n",
+                encoding="utf-8",
+            )
+            imported = import_devices(csv_path)
+            self.assertEqual(imported[0]["asset_tag"], "A002")
+            self.assertEqual(imported[0]["serial"], "SN002")
+            self.assertEqual(imported[0]["oob_address"], "192.0.2.201")
+            self.assertIs(imported[0]["collect_hardware"], True)
+        # 示例配置默认启用硬件采集，手工字段有默认值
+        inv = load_inventory(Path(__file__).resolve().parent.parent / "config" / "inventory.yaml")
+        self.assertTrue(inv.settings.get("hardware_inventory", False))
+        self.assertTrue(all(d.collect_hardware for d in inv.devices))
+        gui_src = (Path(__file__).resolve().parent.parent / "netinspect" / "gui_forms.py").read_text(encoding="utf-8")
+        for token in ("asset_tag", "serial", "oob_address", "collect_hardware", "采集资产/硬件信息"):
+            self.assertIn(token, gui_src)
+
+    def test_hardware_report_html_json_and_csv(self):
+        import csv
+        import json
+        from netinspect.collectors import hardware as h
+        from netinspect.collectors import net_hardware as nh
+        hw_linux = {
+            "kind": "linux",
+            "asset": {"type": "physical", "type_label": "物理机", "platform": "物理机",
+                      "brand": "Dell Inc.", "model": "PowerEdge R740", "serial": "ABC1234",
+                      "serial_source": "DMI", "uuid": "4c4c4544-0031-3510-8048-b4c04f4a3332",
+                      "asset_tag": "ASSET-001", "board_manufacturer": "Dell Inc.", "board_model": "0XD58N",
+                      "bios_vendor": "Dell Inc.", "bios_version": "2.10.0", "bios_date": "01/01/2025",
+                      "chassis_type": "Rack Mount Chassis", "oob_address": "192.0.2.50", "oob_source": "IPMI/ipmitool"},
+            "cpu": {"model": "Intel(R) Xeon(R) Gold 6230 CPU @ 2.10GHz", "architecture": "x86_64",
+                    "sockets": 1, "cores_per_socket": 20, "threads_per_core": 2, "physical_cores": 20,
+                    "logical_cpus": 40, "mhz": 2100.0, "max_mhz": 4000.0, "vendor": "GenuineIntel",
+                    "family": "6", "model_id": "85", "stepping": "7", "virtualization": "VT-x",
+                    "cache_l3": "27.5 MiB"},
+            "memory": {"total_mb": 32768.0, "slots_total": 2, "slots_used": 1,
+                       "modules": [{"locator": "DIMM A1", "bank_locator": "NODE 1", "size_gb": 16.0,
+                                    "type": "DDR4", "speed": "2933 MT/s", "configured_speed": "2666 MT/s",
+                                    "manufacturer": "Samsung", "part_number": "M393A2K43CB2-CTD",
+                                    "serial": "12345678", "rank": "2"}]},
+            "disks": h.parse_lsblk_json(_SAMPLE_LSBLK),
+            "raid": {"controllers": h.parse_storcli_controllers(_SAMPLE_STORCLI_CTRL),
+                     "logical_drives": h.parse_storcli_vds(_SAMPLE_STORCLI_VD),
+                     "physical_drives": h.parse_storcli_pds(_SAMPLE_STORCLI_PD), "tools": ["storcli/perccli"]},
+            "nics": h.build_nics(h._parse_nic_sysfs(_SAMPLE_NIC), h.parse_lspci_nnk(_SAMPLE_LSPCI)),
+            "gpus": h.build_gpus(h.parse_nvidia_smi(_SAMPLE_NVIDIA), h.parse_lspci_nnk(_SAMPLE_LSPCI)),
+            "bmc": {"available": True, "ip": "192.0.2.50", "vendor": "Dell Inc.", "product_id": "32",
+                    "firmware": "4.20", "ipmi_version": "2.0", "source": "IPMI/ipmitool"},
+            "notes": ["已采集示例说明"],
+        }
+        tr = TargetResult(
+            id="hw1", name="硬件服务器", region="HQ", os="linux", role="server", model="PowerEdge R740",
+            host="192.0.2.1", port=22, username="root", status="ok",
+            metrics={"system": {"hostname": "h1", "os": "Ubuntu 24.04", "ntp_synced": True},
+                     "cpu": {"cpu_usage_percent": 12.5}, "memory": {"mem_total_mb": 32768.0, "mem_used_mb": 8000.0, "mem_used_percent": 24.4},
+                     "disks": [], "network": {"interfaces": [{"name": "eth0", "state": "UP", "ipv4": ["192.0.2.1/24"], "mac": "aa:bb:cc:dd:ee:ff"}]},
+                     "hardware": hw_linux},
+        )
+        net_hw = {"kind": "network",
+                  "asset": {"type": "network", "type_label": "网络设备", "brand": "思科 Cisco",
+                            "model": "C9300-24T", "serial": "FOC1234ABCD", "serial_source": "设备命令",
+                            "asset_tag": "SW-001", "oob_address": "", "oob_source": ""},
+                  "components": nh.parse_cisco_inventory(_SAMPLE_CISCO_INV),
+                  "notes": ["使用命令 show inventory 采集到硬件部件清单"]}
+        tr2 = TargetResult(
+            id="sw1", name="测试交换机", region="HQ", os="cisco_ios", role="switch", model="C9300-24T",
+            host="192.0.2.2", port=22, username="netadmin", status="ok",
+            metrics={"version": {"model": "C9300-24T", "os_version": "17.9.4", "software_version": "17.9.4a"},
+                     "cpu": {}, "memory": {}, "interface_info": {"interfaces": [], "summary": {}},
+                     "routing": {}, "ntp": {}, "hardware": net_hw},
+        )
+        rr = RunResult(run_id="hw_test", started_at="2026-12-28 10:00:00", finished_at="2026-12-28 10:00:05",
+                       duration_sec=5, zabbix={"status": "skipped", "message": "", "hosts": [], "findings": []})
+        rr.targets = [tr, tr2]
+        rr.compute_summary()
+        with tempfile.TemporaryDirectory() as td:
+            paths = generate_reports(rr, Path(td) / "out")
+            html = Path(paths["html"]).read_text(encoding="utf-8")
+            for token in ("资产档案", "CPU 硬件", "内存硬件", "内存条（DIMM）", "RAID / 存储控制器",
+                          "RAID 逻辑盘 / 软件阵列", "RAID 物理盘 / 槽位", "网卡清单（硬件）", "GPU 卡",
+                          "采集说明", "Tesla T4", "ST4000NM0035-1V4107", "硬件清单 / 板卡模块",
+                          "FOC1234ABCD", "PWR-C1-350WAC"):
+                self.assertIn(token, html)
+            js = json.loads(Path(paths["json"]).read_text(encoding="utf-8"))
+            self.assertEqual(js["targets"][0]["metrics"]["hardware"]["asset"]["serial"], "ABC1234")
+            self.assertEqual(js["targets"][1]["metrics"]["hardware"]["components"][0]["serial"], "FOC1234ABCD")
+            self.assertTrue(Path(paths["hardware_csv"]).is_file())
+            with Path(paths["hardware_csv"]).open(encoding="utf-8-sig", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["硬件采集类型"], "linux")
+            self.assertEqual(rows[0]["序列号(SN)"], "ABC1234")
+            self.assertEqual(rows[0]["带外地址"], "192.0.2.50")
+            self.assertEqual(rows[0]["RAID物理盘槽位数"], "2")
+            self.assertEqual(rows[1]["网络设备部件数"], "2")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -15,6 +15,11 @@ settings:
   command_timeout: 30
   config_timeout: 90
   parallel: 8
+  # 资产档案 / 硬件清单采集（只读）：品牌、型号、SN、CPU、内存条、RAID、盘槽、网卡、GPU、带外地址
+  # 可选命令不可用（非 root/未装厂商工具/虚拟机）时仅记录说明，不影响主巡检
+  hardware_inventory: true
+  # 硬件采集单条命令超时（秒）；RAID/BMC 工具较慢时可调大
+  hardware_timeout: 30
 
 zabbix:
   # 示例默认关闭；接入真实 Zabbix 后改为 true 并填写 url 与主机白名单
@@ -61,6 +66,9 @@ regions:
   - BRANCH
 
 devices:
+  # 可选手工资产字段（留空时自动采集；填写后覆盖自动采集值）：
+  #   serial: 设备序列号/SN    asset_tag: 资产标签/资产编号
+  #   oob_address: 带外地址（BMC/iDRAC/iLO/IPMI）    collect_hardware: true/false（是否采集硬件信息）
   # ======================= 总部（HQ）示例 =======================
   - id: hq-fw
     name: 总部边界防火墙（示例）
