@@ -9,7 +9,7 @@ from . import APP_NAME, GITHUB_LATEST_API, GITHUB_RELEASES_URL, GITHUB_REPO_URL,
 
 
 def parse_version(value: object) -> tuple[int, ...]:
-    """把 'v0.3.8' / '0.3.10-beta' 等解析为整数元组，便于比较；无法解析返回空元组。"""
+    """把 'v0.3.9' / '0.3.10-beta' 等解析为整数元组，便于比较；无法解析返回空元组。"""
     text = str(value or "").strip().lstrip("vV")
     match = re.match(r"^(\d+(?:\.\d+)*)", text)
     if not match:
