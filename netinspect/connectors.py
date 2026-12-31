@@ -103,6 +103,12 @@ _PAGING_COMMANDS: dict[str, tuple[str, ...]] = {
     "cisco_ios": ("terminal length 0",),
     "ruijie_os": ("terminal length 0",),
     "sangfor": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "nsfocus": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "dbappsecurity": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "hillstone": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "topsec": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "venustech": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
+    "dptech": ("terminal length 0", "screen-length disable", "screen-length 0 temporary"),
 }
 
 

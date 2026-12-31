@@ -39,6 +39,12 @@ DEFAULT_THRESHOLDS: dict[str, Any] = {
     "cisco": dict(_NETWORK_THRESHOLDS),
     "ruijie": dict(_NETWORK_THRESHOLDS),
     "sangfor": dict(_NETWORK_THRESHOLDS),
+    "nsfocus": dict(_NETWORK_THRESHOLDS),
+    "dbappsecurity": dict(_NETWORK_THRESHOLDS),
+    "hillstone": dict(_NETWORK_THRESHOLDS),
+    "topsec": dict(_NETWORK_THRESHOLDS),
+    "venustech": dict(_NETWORK_THRESHOLDS),
+    "dptech": dict(_NETWORK_THRESHOLDS),
 }
 
 
@@ -71,7 +77,7 @@ class Device:
     id: str
     name: str
     region: str
-    os: str  # linux | huawei_vrp | h3c_comware | cisco_ios | ruijie_os | sangfor
+    os: str  # linux | huawei_vrp | h3c_comware | cisco_ios | ruijie_os | sangfor | nsfocus | dbappsecurity | hillstone | topsec | venustech | dptech
     role: str = "server"
     vendor: str = ""
     model: str = ""

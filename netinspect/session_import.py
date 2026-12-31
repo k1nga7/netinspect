@@ -321,10 +321,11 @@ def infer_session_kind(session: dict[str, Any]) -> tuple[str | None, str | None]
     """根据会话名称/所在路径关键字推断网络设备类型与角色（返回 (os, role)，无法判断返回 (None, None)）。
 
     终端会话文件本身不保存设备厂商/操作系统，只保存连接参数；这里按名称/路径中的常见标识推断：
-    - 防火墙：FW / Firewall / 防火墙 / USG / NGAF / 深信服 AF ...
+    - 防火墙：FW / Firewall / 防火墙 / USG / NGAF / WAF / IPS / 深信服 AF 等安全设备 ...
     - 交换机：Switch / SW / 交换机 / S5xxx / C9300 / RG-Sxxx ...
     - 路由器：Router / 路由器 / ARxxx ...
-    - 厂商标识：huawei/华为、h3c/华三、cisco/思科、ruijie/锐捷、sangfor/深信服；
+    - 厂商标识：huawei/华为、h3c/华三、cisco/思科、ruijie/锐捷、sangfor/深信服、
+      nsfocus/绿盟、dbapp/安恒、hillstone/stoneos/山石、topsec/天融信、venustech/启明星辰、dptech/迪普；
       网络设备未标明厂商时按华为 VRP 推断，导入后可在资产管理中修改。
     服务器类会话（Nginx / SVN / Jenkins / LDAP / Zabbix / 代理 / Graylog / 阿里云 等）返回 None，沿用导入时的默认类型。
     """
@@ -347,6 +348,18 @@ def infer_session_kind(session: dict[str, Any]) -> tuple[str | None, str | None]
     vendor: str | None = None
     if has(r"sangfor|深信服|ngaf"):
         vendor = "sangfor"
+    elif has(r"nsfocus|绿盟"):
+        vendor = "nsfocus"
+    elif has(r"dbappsecurity|dbapp|安恒"):
+        vendor = "dbappsecurity"
+    elif has(r"hillstone|stoneos|山石"):
+        vendor = "hillstone"
+    elif has(r"topsec|天融信"):
+        vendor = "topsec"
+    elif has(r"venustech|启明星辰|启明"):
+        vendor = "venustech"
+    elif has(r"dptech|dptechnology|迪普"):
+        vendor = "dptech"
     elif has(r"h3c|华三|comware|hp_comware"):
         vendor = "h3c_comware"
     elif has(r"cisco|思科"):
@@ -366,17 +379,23 @@ def infer_session_kind(session: dict[str, Any]) -> tuple[str | None, str | None]
             vendor = "h3c_comware"
         elif has(r"(?:^|[^a-z0-9])af[-_]?\d|\bngaf\b"):
             vendor = "sangfor"
+        elif has(r"\bsg-?\d{3,}\b"):
+            vendor = "hillstone"
+        elif has(r"\bdpx-?\d"):
+            vendor = "dptech"
 
     role: str | None = None
-    if has(r"(?:^|[^a-z0-9])(fw|firewall)(?:$|[^a-z0-9])|防火墙|usg\d|ngaf|(?:^|[^a-z0-9])af[-_]?\d"):
+    if has(r"(?:^|[^a-z0-9])(fw|firewall|waf|ips|ids|ngfw|nips)(?:$|[^a-z0-9])|防火墙|入侵防御|usg\d|ngaf|(?:^|[^a-z0-9])af[-_]?\d"):
         role = "firewall"
     elif has(r"(?:^|[^a-z0-9])(sw|switch)(?:$|[^a-z0-9])|交换机|\bs5\d{3}\b|\brg-s\d|\bc9300\b|\bc2960\b"):
         role = "switch"
     elif has(r"(?:^|[^a-z0-9])router(?:$|[^a-z0-9])|路由器|(?:^|[^a-z0-9])ar\d{3}(?:$|[^a-z0-9])"):
         role = "router"
-    elif vendor in ("huawei_vrp", "h3c_comware", "cisco_ios", "ruijie_os", "sangfor"):
-        # 明确写了网络厂商但未写角色：深信服多为防火墙，其余按交换机处理
-        role = "firewall" if vendor == "sangfor" else "switch"
+    elif vendor in ("huawei_vrp", "h3c_comware", "cisco_ios", "ruijie_os", "sangfor", "nsfocus",
+                    "dbappsecurity", "hillstone", "topsec", "venustech", "dptech"):
+        # 明确写了网络厂商但未写角色：深信服/安全厂商多为防火墙，其余按交换机处理
+        role = "firewall" if vendor in ("sangfor", "nsfocus", "dbappsecurity", "hillstone",
+                                        "topsec", "venustech", "dptech") else "switch"
     if role is None:
         return None, None
     return (vendor or "huawei_vrp"), role

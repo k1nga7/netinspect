@@ -229,7 +229,7 @@ def check_linux(device: Device, metrics: dict[str, Any], thresholds: dict[str, A
 
 
 # ---------------------------------------------------------------------------
-# 网络设备（华为 VRP / 华三 Comware / 思科 IOS / 锐捷 RGOS / 深信服）
+# 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服 / 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普）
 # ---------------------------------------------------------------------------
 
 _NETWORK_DEFAULT_THRESHOLDS: dict[str, Any] = {
@@ -245,7 +245,8 @@ def check_huawei(device: Device, metrics: dict[str, Any], thresholds: dict[str, 
 
 
 def check_network(device: Device, metrics: dict[str, Any], thresholds: dict[str, Any]) -> list[Finding]:
-    """多厂商网络设备规则：规则 ID 使用厂商前缀（huawei / h3c / cisco / ruijie / sangfor）。"""
+    """多厂商网络设备规则：规则 ID 使用厂商前缀（huawei / h3c / cisco / ruijie / sangfor /
+    nsfocus / dbappsecurity / hillstone / topsec / venustech / dptech）。"""
     return _check_network(device, metrics, thresholds, prefix=rule_prefix(device.os))
 
 

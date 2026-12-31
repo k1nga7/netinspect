@@ -1,4 +1,5 @@
-"""多厂商网络设备采集：华为 VRP、华三 Comware、思科 IOS、锐捷 RGOS、深信服。
+"""多厂商网络设备采集：华为 VRP、华三 Comware、思科 IOS、锐捷 RGOS、深信服、
+绿盟 NSFOCUS、安恒 DBAPPSecurity、山石 Hillstone、天融信 Topsec、启明星辰 Venustech、迪普 DPtech。
 
 所有设备侧命令均为只读 show / display 命令；解析函数均为纯函数，便于离线测试。
 不同厂商/版本的命令输出存在差异，解析器会尽量兼容多种常见格式，无法识别的项保持为空而不抛异常。
@@ -187,21 +188,44 @@ def parse_version(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
             pass  # 由 _fill_version 统一解析
         return _fill_version(result, os_name)
 
-    # 深信服等其他厂商：尽力解析常见字段名，识别不到则留空
-    m = re.search(r"(?mi)^\s*(?:Model|Product(?:\s+Name)?|Device(?:\s+Model)?|System\s+Type|Device\s+Type)\s*[:：]\s*(.+?)\s*$", text)
+    # 深信服、绿盟、安恒、山石、天融信、启明星辰、迪普等：尽力解析常见字段名，识别不到则留空
+    model_patterns = (
+        r"(?mi)^\s*(?:Hardware\s+Model|Hardware\s+Type|Product\s+Model|Device\s+Model|Model(?:\s+Name)?|"
+        r"Product(?:\s+Name)?|System\s+(?:Type|Model)|Device\s+Type|Platform(?:\s+Model)?|"
+        r"Equipment\s+(?:Model|Type))\s*[:：=]\s*(.+?)\s*$",
+        r"(?mi)^\s*(?:Hillstone|StoneOS|DPtech|Topsec|NSFOCUS|Venustech|DBAPPSecurity|"
+        r"绿盟|安恒|山石|天融信|启明星辰|启明|迪普)\s+(?:Networks?\s+)?(?:Technologies?\s+)?"
+        r"(?:StoneOS\s+|ConPlat\s+|TopOS\s+|TianQing\s+)?([A-Za-z]{1,8}[-_]?[A-Za-z0-9][A-Za-z0-9-]{2,})\b",
+    )
+    for pat in model_patterns:
+        m = re.search(pat, text)
+        if not m:
+            continue
+        cand = m.group(1).strip().rstrip(",;")
+        if cand and cand.lower() not in ("networks", "network", "technologies", "technology", "software",
+                                         "version", "stoneos", "conplat", "topos", "security", "system"):
+            result["model"] = cand
+            break
+    for pat in (
+        r"(?:StoneOS|ConPlat|TopOS|TianQing)?\s*(?:Software|System|Firmware|OS)\s+Version\s*[:：]?\s*([A-Za-z0-9][^\s,;]*)",
+        r"(?mi)^\s*(?:Software\s+|System\s+|Firmware\s+)?Version\s*[:：]?\s*([0-9][^\s,;()]*)",
+        r"\bVersion\s*[:：]?\s*([0-9][^\s,;()]*)",
+    ):
+        m = re.search(pat, text, re.I)
+        if m:
+            result["os_version"] = m.group(1).strip()
+            break
+    m = re.search(r"(?i)\b(Release|Build)\s*[:：]?\s*([A-Za-z0-9._-]+)", text)
     if m:
-        result["model"] = m.group(1).strip()
-    m = re.search(r"(?:System\s+|Software\s+|Firmware\s+)?[Vv]ersion\s*[:：]?\s*([0-9][^\s,]*)", text)
-    if m:
-        result["os_version"] = m.group(1).strip()
-    m = re.search(r"(?:Release|Build)\s*[:：]?\s*([A-Za-z0-9._-]+)", text, re.I)
-    if m:
-        result["software_version"] = m.group(1)
-    m = re.search(r"(?mi)^\s*(?:System\s+)?(?:uptime is|uptime|up\s*time|running\s+time|run\s+time)\s*[:：]?\s*(.+?)\s*$", text)
+        result["software_version"] = f"{m.group(1).capitalize()} {m.group(2)}"
+    m = re.search(
+        r"(?mi)^\s*(?:System\s+|Device\s+)?(?:uptime\s+is|uptime|up\s*time|running\s*time|run\s*time)\s*[:：]?\s*(.+?)\s*$",
+        text,
+    )
     if m:
         result["uptime_text"] = m.group(1).strip()
     else:
-        m = re.search(r"uptime is\s+(.+?)\s*$", text, re.I | re.M)
+        m = re.search(r"uptime\s+is\s+(.+?)\s*$", text, re.I | re.M)
         if m:
             result["uptime_text"] = m.group(1).strip()
     return _fill_version(result, os_name)
@@ -228,9 +252,11 @@ def parse_cpu(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
     if result.get("current_percent") is None:
         for pat in (
             r"CPU\s+(?:usage|utilization)\s*(?:is)?\s*[:：=]\s*(\d+(?:\.\d+)?)\s*%",
+            r"CPU\s+(?:usage|utilization)\s+(?:ratio|rate)\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
             r"CPU\s+(?:usage|utilization)\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
             r"CPU\s+load\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
             r"(\d+(?:\.\d+)?)\s*%\s*CPU\s+utilization",
+            r"(?mi)^\s*(?:CPU|Processor)[^\n:：%]{0,24}?[:：=]\s*(\d+(?:\.\d+)?)\s*%",
         ):
             m = re.search(pat, text, re.I)
             if m:
@@ -251,6 +277,7 @@ def parse_memory(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
     if result.get("usage_percent") is None:
         for pat in (
             r"(?:Memory|Mem)\s+(?:usage|utilization|used\s+rate|using\s+percentage)\s*(?:is)?\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
+            r"(?:Memory|Mem)\s+(?:usage|utilization)\s+(?:ratio|rate)\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
             r"Used\s+Rate\s*[:：=]\s*(\d+(?:\.\d+)?)\s*%",
             r"Memory\s+utilization\s*[:：=]?\s*(\d+(?:\.\d+)?)\s*%",
             r"(\d+(?:\.\d+)?)\s*%\s*(?:of\s+)?memory\s+(?:in\s+use|used|utilization)",
@@ -260,8 +287,10 @@ def parse_memory(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
                 result["usage_percent"] = _num(m.group(1))
                 break
     if result.get("usage_percent") is None:
-        # 思科: Processor Pool Total: 1048576 Used: 524288 Free: 524288
+        # 思科: Processor Pool Total: 1048576 Used: 524288 Free: 524288；通用: Memory Total/Used
         m = re.search(r"Processor.*?Total\s*[:：=]?\s*(\d+)\D+Used\s*[:：=]?\s*(\d+)", text, re.I)
+        if not m:
+            m = re.search(r"(?:Memory|Mem)\s+Total\s*[:：=]?\s*(\d+)\s*(?:MB|KB|bytes)?\D{0,40}?Used\s*[:：=]?\s*(\d+)", text, re.I)
         if m and int(m.group(1)) > 0:
             result["usage_percent"] = round(int(m.group(2)) * 100.0 / int(m.group(1)), 1)
     if result.get("usage_percent") is None:
@@ -406,6 +435,21 @@ def _parse_generic_interfaces(text: str) -> list[dict[str, Any]]:
             proto_up = proto == "up"
             interfaces.append(_mk_interface(name, status, proto, admin_down, phy_up, proto_up, phy_up and proto_up))
             continue
+        # 表格：接口名 + 可选 IP/unassigned + 状态（绿盟/山石/天融信/迪普等常见 show interface 格式）
+        m = re.match(
+            r"^([A-Za-z][A-Za-z0-9/_.:-]*(?:\s+\d+(?:/\d+)*)?)\s+"
+            r"(?:(?:\d{1,3}(?:\.\d{1,3}){3}(?:/\d+)?|unassigned|dhcp|none)\s+)?"
+            r"(up\(s\)|down\(s\)|up|down|administratively\s+down|adm(?:in)?\s*down|inactive|disabled|stby|standby)\b",
+            s, re.I,
+        )
+        if m:
+            name = m.group(1).strip()
+            st = re.sub(r"\s+", " ", m.group(2).lower())
+            admin_down = "admin" in st or st.startswith("adm")
+            phy_up = st.startswith("up") and not admin_down
+            proto = "up" if phy_up else "down"
+            interfaces.append(_mk_interface(name, st, proto, admin_down, phy_up, phy_up, phy_up))
+            continue
         # 表格：接口名 + 状态（不含 IP / 速率等数字列）
         toks = s.split()
         if 2 <= len(toks) <= 4 and re.match(r"^[A-Za-z][A-Za-z0-9/_.:-]*$", toks[0]):
@@ -474,7 +518,9 @@ def parse_routing(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
             result["active"] = result["total"]
     if result.get("total") is None:
         # show ip route summary 简版：Total routes 10, ...
-        m = re.search(r"(?i)Total\s+routes?\s*[:：]?\s*(\d+)", text)
+        m = re.search(r"(?i)Total\s+(?:routes?|route\s+entries|prefixes|entries)\s*[:：]?\s*(\d+)", text)
+        if not m:
+            m = re.search(r"(?mi)^\s*Total\s*[:：]\s*(\d+)\s*$", text)
         if m:
             result["total"] = int(m.group(1))
     if result.get("total") is not None and result.get("active") is None:
@@ -492,6 +538,10 @@ def parse_ntp(text: str, os_name: str = OS_HUAWEI) -> dict[str, Any]:
         if re.search(r"not enabled|not configured|disabled|no ntp|ntp is not", low):
             result.update({"enabled": False, "synchronized": False, "status": "未启用"})
         elif re.search(r"unsynchronized|not synchronized|clock is not sync", low):
+            result.update({"enabled": True, "synchronized": False, "status": "unsynchronized"})
+        elif re.search(r"ntp\s+synchronized\s*[:：=]?\s*(yes|true|1)\b", low):
+            result.update({"enabled": True, "synchronized": True, "status": "synchronized"})
+        elif re.search(r"ntp\s+synchronized\s*[:：=]?\s*(no|false|0)\b", low):
             result.update({"enabled": True, "synchronized": False, "status": "unsynchronized"})
         elif re.search(r"clock is synchronized|clock status:\s*synchronized|ntp status\s*[:：]?\s*synchronized|synchronized\s*[-,]", low):
             result.update({"enabled": True, "synchronized": True, "status": "synchronized"})
@@ -554,7 +604,7 @@ def _parse_generic_config(text: str) -> dict[str, Any]:
                 telnet_enabled = True
             continue
 
-        m = re.match(r"^(?:sysname|hostname)\s+(\S+)", s)
+        m = re.match(r"^(?:sysname|hostname|system\s+name)\s+(\S+)", s, re.I)
         if m:
             if sysname is None:
                 sysname = m.group(1)
@@ -563,7 +613,8 @@ def _parse_generic_config(text: str) -> dict[str, Any]:
         if m:
             ssh_port = m.group(1)
             continue
-        if re.match(r"^(?:ip\s+ssh\b|ssh\s+server\s+enable|stelnet\s+(?:ipv4\s+|ipv6\s+)?server\s+enable|"
+        if re.match(r"^(?:ip\s+ssh\b|ssh\s+server\s+enable|ssh\s+service\s+enable|ssh-service\s+enable|"
+                    r"stelnet\s+(?:ipv4\s+|ipv6\s+)?server\s+enable|"
                     r"ssh-server\s+enable|ssh\s+enable|service\s+ssh\s+enable|enable\s+service\s+ssh-server)\b", s, re.I):
             ssh_enabled = True
             continue

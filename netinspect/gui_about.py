@@ -60,6 +60,8 @@ def help_text() -> str:
         "   会在后台只读查询 GitHub Releases 最新版本，发现新版本会提示并给出下载链接（不会自动下载或安装）。\n"
         f"   GitHub 仓库：{GITHUB_REPO_URL}\n"
         f"   发布页面：{GITHUB_RELEASES_URL}\n\n"
+        "8. 许可证与安全：本项目采用 MIT License；安全问题请通过 GitHub 私密漏洞报告联系维护者，\n"
+        "   请勿在公开 Issue/日志/截图中包含真实密码、Token、内网地址或设备敏感信息（详见 SECURITY.md）。\n\n"
         "命令行同样可用：netinspect run --region HQ --open / netinspect gui / netinspect check / netinspect cleanup\n"
     )
 
@@ -153,8 +155,8 @@ class AboutTab(ttk.Frame):
         desc = tk.Frame(inner, bg="#ffffff")
         desc.pack(fill="x", pady=(12, 0))
         paragraphs = (
-            ("NetInspect 是一款面向多区域网络的只读巡检桌面工具，支持华为、华三、思科、锐捷、深信服等网络设备"
-             "与 Linux 服务器，自动生成中文 HTML / JSON / CSV 巡检报告。", True),
+            ("NetInspect 是一款面向多区域网络的只读巡检桌面工具，支持华为、华三、思科、锐捷、深信服、"
+             "绿盟、安恒、山石、天融信、启明星辰、迪普等网络设备与 Linux 服务器，自动生成中文 HTML / JSON / CSV 巡检报告。", True),
             ("支持 Xshell（支持 7 及以上版本）/ MobaXterm / SecureCRT 会话一键导入、本地加密凭据、网络设备配置基线 diff，"
              "以及 Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD 监控汇总。", False),
             ("所有设备侧命令均为只读，不修改任何设备配置；密码与 Token 仅以加密形式保存在本机，"

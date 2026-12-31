@@ -132,7 +132,8 @@ class DeviceDialog(tk.Toplevel):
         tk.Checkbutton(opts, text="采集资产/硬件信息", variable=self.hardware_var, bg="#ffffff",
                        activebackground="#ffffff").pack(side="left", padx=(16, 0))
 
-        tip = tk.Label(body, text="带 * 为必填。类型 os：linux、huawei_vrp、h3c_comware、cisco_ios、ruijie_os、sangfor。\n"
+        tip = tk.Label(body, text="带 * 为必填。类型 os：linux、huawei_vrp、h3c_comware、cisco_ios、ruijie_os、sangfor、\n"
+                                  "nsfocus、dbappsecurity、hillstone、topsec、venustech、dptech（也兼容常见中文/英文别名）。\n"
                                   "密码仅以加密形式保存在本机配置文件，不会写入报告或日志；会话文件可选，支持 Xshell / MobaXterm / SecureCRT。\n"
                                   "序列号/资产标签/带外地址为可选手工字段，留空时自动采集（序列号需 root 或免密 sudo 才能读取部分硬件信息）。",
                        bg="#ffffff", fg="#6b7280", font=("Microsoft YaHei UI", 8), justify="left")

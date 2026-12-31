@@ -2,7 +2,8 @@
 """网络设备硬件清单采集（只读 show / display 命令）+ 手工资产字段合并。
 
 支持：华为 VRP / 华三 Comware `display device manuinfo`、思科 IOS `show inventory`，
-锐捷 / 深信服尽力尝试 `show inventory`；无法识别的命令不报错，仅记录说明。
+锐捷 / 深信服 / 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普尽力尝试 `show inventory` 等
+只读命令；无法识别的命令不报错，仅记录说明。
 """
 from __future__ import annotations
 
@@ -20,6 +21,12 @@ _BRAND_LABELS = {
     "cisco_ios": "思科 Cisco",
     "ruijie_os": "锐捷 Ruijie",
     "sangfor": "深信服 Sangfor",
+    "nsfocus": "绿盟 NSFOCUS",
+    "dbappsecurity": "安恒 DBAPPSecurity",
+    "hillstone": "山石 Hillstone",
+    "topsec": "天融信 Topsec",
+    "venustech": "启明星辰 Venustech",
+    "dptech": "迪普 DPtech",
 }
 
 _INVENTORY_COMMANDS: dict[str, tuple[str, ...]] = {
@@ -28,6 +35,12 @@ _INVENTORY_COMMANDS: dict[str, tuple[str, ...]] = {
     "cisco_ios": ("show inventory",),
     "ruijie_os": ("show inventory", "show device"),
     "sangfor": ("show inventory",),
+    "nsfocus": ("show inventory", "show device", "show system"),
+    "dbappsecurity": ("show inventory", "show device", "show system"),
+    "hillstone": ("show inventory", "show device", "show system"),
+    "topsec": ("show inventory", "show device", "show system"),
+    "venustech": ("show inventory", "show device", "show system"),
+    "dptech": ("show inventory", "show device", "show system"),
 }
 
 _ERROR_HINTS = (
@@ -48,8 +61,9 @@ def _component(slot: str = "", model: str = "", serial: str = "", mac: str = "",
 
 _KEY_MAP = {
     "DEVICE_NAME": "model", "BOARD_NAME": "model", "PRODUCT_NAME": "model", "NAME": "model",
+    "MODEL": "model", "DEVICE_MODEL": "model", "PRODUCT_MODEL": "model", "HARDWARE_MODEL": "model",
     "DEVICE_SERIAL_NUMBER": "serial", "BOARD_SERIAL_NUMBER": "serial", "SERIAL_NUMBER": "serial",
-    "SERIAL": "serial", "SN": "serial", "ESN": "serial",
+    "SERIAL": "serial", "SN": "serial", "ESN": "serial", "DEVICE_SERIAL": "serial",
     "MAC_ADDRESS": "mac", "MAC": "mac", "BASE_MAC": "mac",
     "MANUFACTURER": "vendor", "VENDOR_NAME": "vendor", "VENDOR": "vendor",
     "BOARD_TYPE": "board_type", "ITEM": "item", "DESCRIPTION": "description",

@@ -105,6 +105,12 @@ devices:
   #   cisco_ios   = 思科 Cisco IOS / IOS-XE（也可写 cisco）
   #   ruijie_os   = 锐捷 RGOS（也可写 ruijie）
   #   sangfor     = 深信服（AF / AC 等，也可写 深信服）
+  #   nsfocus     = 绿盟 NSFOCUS（也可写 绿盟 / nsfocus_os）
+  #   dbappsecurity = 安恒 DBAPPSecurity（也可写 安恒 / dbapp）
+  #   hillstone   = 山石 Hillstone / StoneOS（也可写 山石 / stoneos）
+  #   topsec      = 天融信 Topsec（也可写 天融信 / topsec_os）
+  #   venustech   = 启明星辰 Venustech（也可写 启明星辰 / 启明）
+  #   dptech      = 迪普 DPtech（也可写 迪普 / dptechnology）
   - id: hq-h3c-switch
     name: 总部汇聚交换机-华三（示例）
     region: HQ

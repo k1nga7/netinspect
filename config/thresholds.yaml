@@ -18,8 +18,9 @@ linux:
   cert_warning_days: 30
   cert_critical_days: 7
 
-# 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服）
-# 各厂商默认共用 huawei 段；也可在下方按厂商前缀（h3c / cisco / ruijie / sangfor）单独覆盖
+# 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服 / 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普）
+# 各厂商默认共用 huawei 段；也可在下方按厂商前缀（h3c / cisco / ruijie / sangfor / nsfocus /
+# dbappsecurity / hillstone / topsec / venustech / dptech）单独覆盖
 huawei:
   cpu_warning: 80
   cpu_critical: 90
@@ -50,6 +51,48 @@ ruijie:
   reboot_recent_minutes: 10
 
 sangfor:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+nsfocus:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+dbappsecurity:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+hillstone:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+topsec:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+venustech:
+  cpu_warning: 80
+  cpu_critical: 90
+  memory_warning: 80
+  memory_critical: 90
+  reboot_recent_minutes: 10
+
+dptech:
   cpu_warning: 80
   cpu_critical: 90
   memory_warning: 80

@@ -294,6 +294,38 @@ class MultiVendorParserTests(unittest.TestCase):
         self.assertEqual(vendors.netmiko_types("cisco_ios")[0], "cisco_ios")
         self.assertEqual(vendors.netmiko_types("ruijie_os")[0], "ruijie_os")
         self.assertTrue(vendors.netmiko_types("sangfor"))
+        # 新增国产安全厂商：绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普
+        for alias, canonical, vendor, prefix, label in (
+            ("绿盟", "nsfocus", "nsfocus", "nsfocus", "绿盟 NSFOCUS"),
+            ("nsfocus_os", "nsfocus", "nsfocus", "nsfocus", "绿盟 NSFOCUS"),
+            ("安恒", "dbappsecurity", "dbappsecurity", "dbappsecurity", "安恒 DBAPPSecurity"),
+            ("dbapp", "dbappsecurity", "dbappsecurity", "dbappsecurity", "安恒 DBAPPSecurity"),
+            ("山石", "hillstone", "hillstone", "hillstone", "山石 Hillstone"),
+            ("stoneos", "hillstone", "hillstone", "hillstone", "山石 Hillstone"),
+            ("天融信", "topsec", "topsec", "topsec", "天融信 Topsec"),
+            ("topsec_ngfw", "topsec", "topsec", "topsec", "天融信 Topsec"),
+            ("启明星辰", "venustech", "venustech", "venustech", "启明星辰 Venustech"),
+            ("启明", "venustech", "venustech", "venustech", "启明星辰 Venustech"),
+            ("迪普", "dptech", "dptech", "dptech", "迪普 DPtech"),
+            ("dptechnology", "dptech", "dptech", "dptech", "迪普 DPtech"),
+        ):
+            self.assertEqual(vendors.normalize_os(alias), canonical)
+            self.assertTrue(vendors.is_network_os(canonical))
+            self.assertEqual(vendors.default_vendor(canonical), vendor)
+            self.assertEqual(vendors.rule_prefix(canonical), prefix)
+            self.assertEqual(vendors.os_label(canonical), label)
+            self.assertTrue(vendors.netmiko_types(canonical))
+            self.assertTrue(vendors.vendor_commands(canonical).get("version"))
+        for alias, canonical in (("绿盟", "nsfocus"), ("安恒", "dbappsecurity"), ("山石", "hillstone"),
+                                 ("天融信", "topsec"), ("启明星辰", "venustech"), ("迪普", "dptech")):
+            raw2 = {"id": "x1", "name": "安全设备", "region": "HQ", "os": alias, "host": "192.0.2.9"}
+            dev2 = Device.from_dict(raw2, 0)
+            self.assertEqual(dev2.os, canonical)
+            self.assertEqual(dev2.vendor, canonical)
+            self.assertEqual(normalize_device(raw2)["os"], canonical)
+            self.assertEqual(validate_device(normalize_device(raw2)), [])
+        self.assertEqual(vendors.normalize_os("fortinet"), None)
+        self.assertIsNone(vendors.normalize_os("unknown_os"))
 
     def test_h3c_parsers(self):
         ver = nw.parse_version(
@@ -430,6 +462,144 @@ class MultiVendorParserTests(unittest.TestCase):
         self.assertEqual(s_cfg["ntp_servers"], ["192.0.2.20"])
         self.assertEqual(s_cfg["local_user_count"], 1)
 
+    def test_additional_security_vendor_parsers(self):
+        from netinspect.collectors import hardware as hw
+        samples = {
+            "nsfocus": (
+                "NSFOCUS NF-6000 Network Security System\n"
+                "Model: NF-6000\n"
+                "Software Version: 5.6.0\n"
+                "Uptime: 30 days, 4 hours, 5 minutes\n",
+                "NF-6000", "5.6.0", 30.2,
+            ),
+            "dbappsecurity": (
+                "DBAPPSecurity 安恒防火墙\n"
+                "Device Model: DAS-FW-2000\n"
+                "System Version: 3.2.1\n"
+                "System uptime: 5 days, 6 hours\n",
+                "DAS-FW-2000", "3.2.1", 5.2,
+            ),
+            "hillstone": (
+                "Hillstone Networks StoneOS Software Version 5.5R8, Build 20230810\n"
+                "Hardware Model: SG-6000-E2300\n"
+                "System uptime is 10 days, 2 hours, 3 minutes\n",
+                "SG-6000-E2300", "5.5R8", 10.1,
+            ),
+            "topsec": (
+                "Topsec Technologies TopOS\n"
+                "Hardware Model: NGFW4000-UF\n"
+                "Software Version: 3.3.0\n"
+                "System uptime: 7 days, 1 hour, 2 minutes\n",
+                "NGFW4000-UF", "3.3.0", 7.0,
+            ),
+            "venustech": (
+                "Venustech TianQing Hanma USG\n"
+                "Model: USG-FW-3100\n"
+                "Software Version: 2.6.1\n"
+                "System uptime: 15 days, 3 hours\n",
+                "USG-FW-3100", "2.6.1", 15.1,
+            ),
+            "dptech": (
+                "DPtech Technologies ConPlat\n"
+                "Device Model: FW1000-GA-E\n"
+                "Software Version: 2.0.5\n"
+                "System uptime: 20 days, 4 hours\n",
+                "FW1000-GA-E", "2.0.5", 20.2,
+            ),
+        }
+        for os_name, (ver_text, model, version, days) in samples.items():
+            ver = nw.parse_version(ver_text, os_name)
+            self.assertEqual(ver["model"], model, os_name)
+            self.assertEqual(ver["os_version"], version, os_name)
+            self.assertEqual(ver["uptime_days"], days, os_name)
+            self.assertEqual(ver["vendor_label"], vendors.os_label(os_name))
+            self.assertEqual(nw.parse_cpu("CPU usage: 23%\n", os_name)["current_percent"], 23, os_name)
+            self.assertEqual(nw.parse_cpu("CPU utilization ratio: 37.5%\n", os_name)["current_percent"], 37.5, os_name)
+            self.assertEqual(nw.parse_memory("Memory usage: 41%\n", os_name)["usage_percent"], 41, os_name)
+            self.assertEqual(nw.parse_memory("Memory Total: 2048 MB Used: 1024 MB\n", os_name)["usage_percent"], 50.0, os_name)
+            intf = nw.parse_interfaces(
+                "Interface      IP Address      Status\n"
+                "GigabitEthernet0/1  192.0.2.11  up\n"
+                "GigabitEthernet0/2  unassigned  down\n"
+                "GigabitEthernet0/3  unassigned  administratively down\n", os_name)
+            self.assertEqual(intf["summary"], {"total": 3, "up": 1, "down": 1, "admin_down": 1, "with_errors": 0}, os_name)
+            self.assertEqual(nw.parse_routing("Total route entries: 12\nActive routes: 10\n", os_name)["total"], 12, os_name)
+            ntp = nw.parse_ntp("Clock is synchronized, stratum 2, reference is 192.0.2.20\n", os_name)
+            self.assertTrue(ntp["synchronized"], os_name)
+            self.assertEqual(ntp["stratum"], 2, os_name)
+            cfg = nw.parse_config(
+                "hostname Demo-FW\nssh server enable\nntp server 192.0.2.20\nlogging host 192.0.2.30\n"
+                "snmp-server community public RO\nusername admin privilege 15 secret 5 $1$abc\n", os_name)
+            self.assertEqual(cfg["sysname"], "Demo-FW", os_name)
+            self.assertTrue(cfg["ssh_enabled"], os_name)
+            self.assertEqual(cfg["ntp_servers"], ["192.0.2.20"], os_name)
+            self.assertEqual(cfg["loghosts"], ["192.0.2.30"], os_name)
+            self.assertEqual(cfg["local_user_count"], 1, os_name)
+        # 山石版本软件构建号
+        self.assertEqual(nw.parse_version(samples["hillstone"][0], "hillstone")["software_version"], "Build 20230810")
+        # 新增厂商网络设备硬件清单解析（通用 Model/Serial Number 键值）
+        from netinspect.collectors import net_hardware as nh
+        class FakeAssetConn:
+            def send(self, command, timeout=None):
+                if command == "show inventory":
+                    return "Model: NF-6000\nSerial Number: NF12345678\n"
+                raise CommandFailed("unsupported")
+        dev_hw = _dev(id="nf1", name="绿盟测试", os="nsfocus", role="firewall", model="NF-6000")
+        hw_data, _ = nh.collect_network_hardware(dev_hw, FakeAssetConn(), {"hardware_timeout": 5}, {"model": "NF-6000"}, "")
+        self.assertEqual(hw_data["kind"], "network")
+        self.assertEqual(hw_data["asset"]["brand"], "绿盟 NSFOCUS")
+        self.assertEqual(hw_data["components"][0]["model"], "NF-6000")
+        self.assertEqual(hw_data["components"][0]["serial"], "NF12345678")
+        self.assertEqual(hw_data["asset"]["serial"], "NF12345678")
+
+    def test_collect_network_new_vendor_fallback(self):
+        class FakeConn:
+            def __init__(self, outputs):
+                self.outputs = outputs
+                self.commands = []
+
+            def send(self, command, timeout=None):
+                self.commands.append(command)
+                if command in self.outputs:
+                    return self.outputs[command]
+                raise CommandFailed("命令不支持: " + command)
+
+        outputs = {
+            "show version": ("Hillstone Networks StoneOS Software Version 5.5R8, Build 20230810\n"
+                             "Hardware Model: SG-6000-E2300\n"
+                             "System uptime is 10 days, 2 hours, 3 minutes\n"),
+            "show cpu": "% Invalid input detected at '^' marker.\n",
+            "show system resource": "CPU usage: 23%\nMemory usage: 41%\n",
+            "show memory": "% Invalid input detected at '^' marker.\n",
+            "show interface brief": ("Interface      IP Address      Status\n"
+                                     "GigabitEthernet0/1  192.0.2.11  up\n"
+                                     "GigabitEthernet0/2  unassigned  down\n"),
+            "show ip route summary": "Total routes: 12\nActive routes: 10\n",
+            "show ntp status": "Clock is synchronized, stratum 2, reference is 192.0.2.20\n",
+            "show configuration running": ("hostname Hillstone-FW\nssh server enable\nntp server 192.0.2.20\n"
+                                           "logging host 192.0.2.30\nsnmp-server community public RO\n"
+                                           "username admin privilege 15 secret 5 $1$abc\n"),
+        }
+        dev = _dev(id="hs1", name="山石防火墙", os="hillstone", role="firewall", host="192.0.2.21")
+        conn = FakeConn(outputs)
+        metrics, raw, errors = nw.collect_network(dev, conn, {"command_timeout": 5, "config_timeout": 10})
+        self.assertEqual(errors, [])
+        self.assertIn("show cpu", conn.commands)
+        self.assertIn("show system resource", conn.commands)
+        self.assertEqual(metrics["version"]["model"], "SG-6000-E2300")
+        self.assertEqual(metrics["version"]["os_version"], "5.5R8")
+        self.assertEqual(metrics["version"]["uptime_days"], 10.1)
+        self.assertEqual(metrics["cpu"]["current_percent"], 23)
+        self.assertEqual(metrics["memory"]["usage_percent"], 41)
+        self.assertEqual(metrics["interface_info"]["summary"]["up"], 1)
+        self.assertEqual(metrics["interface_info"]["summary"]["down"], 1)
+        self.assertEqual((metrics["routing"]["total"], metrics["routing"]["active"]), (12, 10))
+        self.assertTrue(metrics["ntp"]["synchronized"])
+        self.assertEqual(metrics["config_basic"]["sysname"], "Hillstone-FW")
+        self.assertTrue(metrics["config_basic"]["ssh_enabled"])
+        self.assertFalse(raw["config"].startswith("__ERROR__"))
+        self.assertEqual(metrics["hardware"]["kind"], "network")
+
     def test_network_rules_per_vendor(self):
         intf_cisco = nw.parse_interfaces(
             "Interface              IP-Address      OK? Method Status                Protocol\n"
@@ -449,6 +619,12 @@ class MultiVendorParserTests(unittest.TestCase):
             ("cisco_ios", "cisco", "GigabitEthernet1/0/2"),
             ("ruijie_os", "ruijie", "GigabitEthernet1/0/2"),
             ("sangfor", "sangfor", "GigabitEthernet1/0/2"),
+            ("nsfocus", "nsfocus", "GigabitEthernet1/0/2"),
+            ("dbappsecurity", "dbappsecurity", "GigabitEthernet1/0/2"),
+            ("hillstone", "hillstone", "GigabitEthernet1/0/2"),
+            ("topsec", "topsec", "GigabitEthernet1/0/2"),
+            ("venustech", "venustech", "GigabitEthernet1/0/2"),
+            ("dptech", "dptech", "GigabitEthernet1/0/2"),
         ):
             dev = _dev(id="sw1", name="交换机", os=os_name, role="switch", monitored_interfaces=[iface, "GE9/9/9"])
             ids = {f.rule_id: f.severity for f in check_network(dev, metrics, TH)}
@@ -2060,6 +2236,37 @@ class BrandingAndVersionTests(unittest.TestCase):
             res = check_latest_release()
         self.assertEqual(res["status"], "error")
         self.assertIn("网络不可用", res["message"])
+
+    def test_additional_vendor_session_inference_and_license_security(self):
+        from netinspect.session_import import infer_session_kind
+        for name, os_name, role in (
+            ("绿盟-NIPS-01", "nsfocus", "firewall"),
+            ("安恒-WAF-01", "dbappsecurity", "firewall"),
+            ("hillstone-fw01", "hillstone", "firewall"),
+            ("天融信-NGFW-01", "topsec", "firewall"),
+            ("启明星辰-防火墙", "venustech", "firewall"),
+            ("迪普-fw-01", "dptech", "firewall"),
+            ("绿盟-sw-01", "nsfocus", "switch"),
+        ):
+            self.assertEqual(infer_session_kind({"name": name}), (os_name, role), name)
+        root = Path(__file__).resolve().parent.parent
+        lic = (root / "LICENSE").read_text(encoding="utf-8")
+        for token in ("MIT License", "Copyright (c) 2026 k1nga7", "Permission is hereby granted",
+                      "THE SOFTWARE IS PROVIDED \"AS IS\""):
+            self.assertIn(token, lic)
+        sec = (root / "SECURITY.md").read_text(encoding="utf-8")
+        for token in ("安全策略", "security/advisories/new", "IDC", "inventory.local.yaml",
+                      "RFC 5737", "0.3.9"):
+            self.assertIn(token, sec)
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        for token in ("MIT License", "SECURITY.md", "绿盟", "安恒", "山石", "天融信", "启明星辰", "迪普"):
+            self.assertIn(token, readme)
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('license = { text = "MIT" }', pyproject)
+        self.assertIn("License :: OSI Approved :: MIT License", pyproject)
+        from netinspect import gui_about
+        self.assertIn("MIT License", gui_about.help_text())
+        self.assertIn("SECURITY.md", gui_about.help_text())
 
     def test_about_page_assets_and_links(self):
         import struct

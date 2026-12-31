@@ -5,7 +5,7 @@
 
 NetInspect 是一款面向多区域网络的只读巡检工具，提供命令行、桌面图形界面与一键巡检脚本（包名、命令行命令与环境变量前缀仍保持 `netinspect` / `NETINSPECT_*`）：
 
-- **网络设备（多厂商）**：华为 VRP（USG 防火墙 / S 系列交换机等）、华三 H3C Comware、思科 Cisco IOS / IOS-XE、锐捷 RGOS、深信服（AF / AC 等）；SSH 只读 `display` / `show` 命令，自动识别型号、CPU/内存、接口、路由、NTP 与基础安全配置
+- **网络设备（多厂商）**：华为 VRP（USG 防火墙 / S 系列交换机等）、华三 H3C Comware、思科 Cisco IOS / IOS-XE、锐捷 RGOS、深信服（AF / AC 等）、**绿盟 NSFOCUS、安恒 DBAPPSecurity、山石 Hillstone、天融信 Topsec、启明星辰 Venustech、迪普 DPtech**；SSH 只读 `display` / `show` 命令，自动识别型号、CPU/内存、接口、路由、NTP 与基础安全配置
 - **服务器**：Linux（Ubuntu / Rocky Linux / Debian / Kali 等，SSH 只读系统查询命令）
 - **资产档案 / 硬件清单（只读）**：Linux 采集厂商/型号/SN/UUID/BIOS/主板/机箱、物理机或虚拟机识别、CPU 型号与拓扑、内存条（DIMM 槽位/容量/类型/频率/PN/SN）、物理磁盘/块设备、RAID 控制器/逻辑盘/物理盘槽位（storcli/perccli、ssacli、MegaCli、arcconf、mdadm）、网卡（PCI 型号/驱动/固件/速率/虚拟网卡）、GPU（nvidia-smi + lspci）、BMC/带外地址（ipmitool/racadm）；网络设备采集部件/S/N（华为/华三 `display device manuinfo`、思科 `show inventory` 等）；支持手工填写 SN、资产标签、带外地址
 - **监控汇总**：Zabbix、Prometheus、Grafana、Nagios、Nightingale（夜莺）、WGCLOUD 只读汇总。Zabbix 配置了 `ZABBIX_TOKEN`（或本地加密 Token）时走只读 API，未配置时可通过指定服务器 SSH 只读查询 Zabbix 本机数据库（仅 `SELECT`，按网段白名单与名称关键字过滤）；其他监控工具通过只读 HTTP API 拉取主机/告警摘要
@@ -262,8 +262,14 @@ netinspect cleanup
 | `cisco_ios` | 思科 Cisco IOS / IOS-XE | `cisco`、`ios`、`cisco_xe`、`cisco_iosxe`、`思科` | `show` 命令（`terminal length 0`） |
 | `ruijie_os` | 锐捷 RGOS | `ruijie`、`rgos`、`锐捷` | `show` 命令（`terminal length 0`） |
 | `sangfor` | 深信服（AF / AC 等） | `深信服` | 依次尝试 `show` 风格与常见 CLI，尽力解析 |
+| `nsfocus` | 绿盟 NSFOCUS | `nsfocus_os`、`nsfocus_security`、`绿盟`、`绿盟科技` | `show` 命令多命令回退，兼容 `display` 风格 |
+| `dbappsecurity` | 安恒 DBAPPSecurity | `dbapp`、`dba`、`安恒`、`安恒信息` | `show` 命令多命令回退，兼容 `display` 风格 |
+| `hillstone` | 山石 Hillstone / StoneOS | `stoneos`、`山石`、`山石网科` | `show` 命令多命令回退，兼容 `display` 风格 |
+| `topsec` | 天融信 Topsec | `topsec_os`、`topsec_ngfw`、`天融信` | `show` 命令多命令回退，兼容 `display` 风格 |
+| `venustech` | 启明星辰 Venustech | `venus`、`启明星辰`、`启明` | `show` 命令多命令回退，兼容 `display` 风格 |
+| `dptech` | 迪普 DPtech | `dptechnology`、`迪普`、`迪普科技` | `show` 命令多命令回退，兼容 `display` 风格 |
 
-> 深信服各产品线的 SSH CLI 差异较大，采集器会按顺序尝试多个只读命令（如 `show version` / `show cpu` / `show memory` / `show interface brief` / `show ip interface brief` / `show running-config` 等）并兼容多种输出格式；若某型号部分命令不被支持，会在报告的“部分采集命令执行失败”中提示，其余已识别指标仍正常展示，可在 `reports/<run_id>/raw/<设备ID>/` 查看原始输出。
+> 深信服、绿盟、安恒、山石、天融信、启明星辰、迪普等国产安全设备各产品线的 SSH CLI 差异较大，采集器会按顺序尝试多个只读命令（如 `show version` / `show cpu` / `show system resource` / `show memory` / `show interface brief` / `show ip interface brief` / `show interface` / `show ip route summary` / `show ntp status` / `show configuration running` / `show running-config` 等，必要时回退 `display` 风格）并兼容多种输出格式；若某型号部分命令不被支持，会在报告的“部分采集命令执行失败”中提示，其余已识别指标仍正常展示，可在 `reports/<run_id>/raw/<设备ID>/` 查看原始输出。
 
 ### 5.2 示例资产清单
 
@@ -300,30 +306,30 @@ netinspect cleanup
 - 服务：失败的 systemd 单元、`watch_services` 中关注的服务、Docker 容器状态（未安装/守护进程不可用会明确标注）
 - 证书：可选的 `cert_endpoints`（`host:port`）证书到期检查
 
-### 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服）
+### 网络设备（华为 / 华三 / 思科 / 锐捷 / 深信服 / 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普）
 
 各厂商统一采集以下指标（只读命令，连接器仅允许 `display `、`show `、`screen-length `、`terminal length `、`terminal width ` 前缀）：
 
-| 指标 | 华为 VRP | 华三 Comware | 思科 IOS | 锐捷 RGOS | 深信服 |
-|---|---|---|---|---|---|
-| 版本 / 运行时长 | `display version` | `display version` | `show version` | `show version` | `show version` 等（回退 `display version`） |
-| CPU | `display cpu-usage` | `display cpu-usage` | `show processes cpu`（回退 `show cpu`） | `show cpu`（回退 `show processes cpu`） | `show cpu` / `show system resource` 等 |
-| 内存 | `display memory-usage`（回退 `display memory`） | `display memory`（回退 `display memory-usage`） | `show processes memory` 等 | `show memory` 等 | `show memory` / `show system resource` 等 |
-| 接口 | `display interface brief` | `display interface brief` | `show ip interface brief` | `show ip interface brief` | `show interface brief` / `show ip interface brief` / `show interface` 等 |
-| 路由 | `display ip routing-table statistics` | `display ip routing-table statistics` | `show ip route summary` | `show ip route summary` / `show ip route` | `show ip route summary` 等 |
-| NTP | `display ntp-service status` | `display ntp-service status` | `show ntp status` | `show ntp status` | `show ntp status` / `show ntp-service status` |
-| 配置基线 | `display current-configuration` | `display current-configuration` | `show running-config` | `show running-config` | `show running-config` / `show configuration` 等 |
+| 指标 | 华为 VRP | 华三 Comware | 思科 IOS | 锐捷 RGOS | 深信服 | 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普 |
+|---|---|---|---|---|---|---|
+| 版本 / 运行时长 | `display version` | `display version` | `show version` | `show version` | `show version` 等（回退 `display version`） | `show version`（回退 `display version`） |
+| CPU | `display cpu-usage` | `display cpu-usage` | `show processes cpu`（回退 `show cpu`） | `show cpu`（回退 `show processes cpu`） | `show cpu` / `show system resource` 等 | `show cpu` / `show system resource` / `show system cpu` / `show resource` 等 |
+| 内存 | `display memory-usage`（回退 `display memory`） | `display memory`（回退 `display memory-usage`） | `show processes memory` 等 | `show memory` 等 | `show memory` / `show system resource` 等 | `show memory` / `show system resource` / `show system memory` 等 |
+| 接口 | `display interface brief` | `display interface brief` | `show ip interface brief` | `show ip interface brief` | `show interface brief` / `show ip interface brief` / `show interface` 等 | `show interface brief` / `show interface status` / `show ip interface brief` / `show interface` 等 |
+| 路由 | `display ip routing-table statistics` | `display ip routing-table statistics` | `show ip route summary` | `show ip route summary` / `show ip route` | `show ip route summary` 等 | `show ip route summary` / `show route summary` / `show ip route` / `show route` 等 |
+| NTP | `display ntp-service status` | `display ntp-service status` | `show ntp status` | `show ntp status` | `show ntp status` / `show ntp-service status` | `show ntp status` / `show ntp` / `show system ntp` 等 |
+| 配置基线 | `display current-configuration` | `display current-configuration` | `show running-config` | `show running-config` | `show running-config` / `show configuration` 等 | `show configuration running` / `show running-config` / `show configuration` / `show config` 等 |
 
 - 版本与运行时长：型号、系统/软件版本、补丁、uptime
 - CPU / 内存利用率（超过阈值触发警告/严重告警，阈值按厂商前缀可单独调整）
 - 接口：接口 UP / DOWN / 管理性关闭（admin down）状态、利用率与错包计数（不同厂商输出格式自动识别）
   - 在 `config/inventory.yaml` 对应设备的 `monitored_interfaces` 中填写关键接口名（如 `GigabitEthernet0/0/1`、`GE1/0/1`）后，接口 down / 管理性关闭 / 错包会触发告警；未填写时仅提示存在累计错包的 UP 接口
-  - 华三/思科/锐捷/深信服的接口摘要输出不含错包计数，因此不判定错包（仅华为 VRP 提取 inErrors/outErrors）；接口状态仍会判定
+  - 华三/思科/锐捷/深信服/绿盟/安恒/山石/天融信/启明星辰/迪普的接口摘要输出通常不含错包计数，因此不判定错包（仅华为 VRP 提取 inErrors/outErrors）；接口状态仍会判定
 - 路由：路由总数 / 活跃路由数（识别不到总数时跳过该规则；活跃路由为 0 告警）
 - NTP：同步状态、stratum、参考时钟
 - 基础配置：Telnet 是否开启、SSH 是否启用、NTP 服务器、日志服务器、SNMP、本地用户数量（各厂商配置语法分别解析）
-- 配置基线：每次保存脱敏后的运行配置到 `data/history.db`，与上次对比；有变化时生成告警与脱敏 diff（已覆盖华为/华三/思科/锐捷/深信服的敏感行：密码、secret、SNMP community/user、key 等）
-- 规则 ID 按厂商前缀区分：`huawei.*`、`h3c.*`、`cisco.*`、`ruijie.*`、`sangfor.*`（可在“忽略项”中按前缀通配忽略）
+- 配置基线：每次保存脱敏后的运行配置到 `data/history.db`，与上次对比；有变化时生成告警与脱敏 diff（已覆盖各厂商的敏感行：密码、secret、SNMP community/user、key 等）
+- 规则 ID 按厂商前缀区分：`huawei.*`、`h3c.*`、`cisco.*`、`ruijie.*`、`sangfor.*`、`nsfocus.*`、`dbappsecurity.*`、`hillstone.*`、`topsec.*`、`venustech.*`、`dptech.*`（可在“忽略项”中按前缀通配忽略）
 
 ### 阈值调整
 
@@ -411,8 +417,10 @@ netinspect/
 │   └── make_icon.py          # 图标生成脚本（Pillow）
 ├── tests/test_netinspect.py  # 离线单测
 ├── config/                   # 示例清单、示例导入模板、阈值
+├── LICENSE                   # MIT License（Copyright (c) 2026 k1nga7）
+├── SECURITY.md               # 安全策略与漏洞报告方式
 ├── .env.example              # 可选的环境变量凭据覆盖模板
-└── pyproject.toml            # 版本 0.3.9
+└── pyproject.toml            # 版本 0.3.9（MIT 许可证）
 ```
 
 ### 离线测试
@@ -421,7 +429,7 @@ netinspect/
 python -m unittest discover -s tests -v
 ```
 
-当前 66 项单测全部通过，覆盖：Linux / 华为解析与规则、资产档案/硬件清单解析（DMI/内存条、lscpu/cpuinfo、lsblk、lspci、网卡 ethtool、nvidia-smi GPU、storcli/perccli、ssacli、MegaCli、arcconf、mdadm、IPMI/racadm、华为/华三/思科硬件清单）、硬件采集禁用开关与手工字段覆盖、硬件报告 HTML/JSON/`hardware.csv` 渲染、首页“资产信息”窗口数据行/明细格式化、底部状态栏与按钮分离布局、`latest_summary.json` / `latest_hardware.csv` 读取与清理同步、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.9、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
+当前 69 项单测全部通过，覆盖：Linux / 华为解析与规则、新增厂商（绿盟/安恒/山石/天融信/启明星辰/迪普）别名/解析/命令回退/规则前缀/会话推断与硬件清单解析、MIT License 与 SECURITY.md 检查、资产档案/硬件清单解析（DMI/内存条、lscpu/cpuinfo、lsblk、lspci、网卡 ethtool、nvidia-smi GPU、storcli/perccli、ssacli、MegaCli、arcconf、mdadm、IPMI/racadm、华为/华三/思科硬件清单）、硬件采集禁用开关与手工字段覆盖、硬件报告 HTML/JSON/`hardware.csv` 渲染、首页“资产信息”窗口数据行/明细格式化、底部状态栏与按钮分离布局、`latest_summary.json` / `latest_hardware.csv` 读取与清理同步、多厂商（华三 / 思科 / 锐捷 / 深信服）OS 归一化与解析规则、只读命令白名单、思科配置基线清理与脱敏、命令回退采集、Zabbix 扫描范围 SQL（默认内网网段、`LOWER+LIKE` 关键项匹配、TSV/JSON 双格式解析、无全局 LIMIT 截断、关键指标优先级、MySQL 与 PostgreSQL 方言生成、远端命令 base64/密码环境变量、自动识别与降级顺序）与本地覆盖配置/加密 Token、Zabbix 页面地址自动识别 API、Prometheus / Grafana / Nagios / Nightingale / WGCLOUD 监控采集解析与页面地址自动识别（含本地 HTTP 模拟服务联调：Nagios 字典结构、Grafana 旧告警接口回退、Basic/Bearer 认证头、Nightingale 无状态主机列表）、配置 diff 脱敏、报告渲染（含版本/标语/通用文案/多工具监控汇总）、覆盖层与忽略项通配、凭据优先级（环境变量 > 加密存储 > 会话文件 > 交互）、DPAPI/Fernet 加密往返、Xshell 参考向量与 `.xsh` 构造样例、MobaXterm `.ini` 会话/主密码样例、一键读取会话元数据扫描与导入、SecureCRT `[SSH2] Port` 十六进制端口解析与设备类型推断（FW/Switch/厂商等）、Xshell（7 及以上版本）会话目录发现、资产管理“型号/系统”列在未填写型号时回退显示设备类型、应用图标 ICO 多尺寸与构建接入、关于页资源（`icon_128.png` / `github.png`）与帮助文案、在线更新版本比较与 GitHub API 结果解析（模拟网络响应）、发布产物命名与作者元数据（NetInspect 0.3.9、k1nga7）、自建区域增删与清单合并、资产模板 BOM 与导入加密（含 GBK/旧列）、清理旧记录仅保留最新、品牌文案与示例清单通用性检查。
 
 ---
 
@@ -495,7 +503,7 @@ Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 
 ## 10. 注意事项与后续可调项
 
-- 华为 / 华三 / 思科 / 锐捷 / 深信服的命令输出格式会随型号、系统版本与产品线差异略有不同（尤其是深信服各产品线 CLI）；首次对真实设备执行后，可查看 `reports/<run_id>/raw/` 原始输出确认解析是否完整，解析器会尽量兼容多版本格式，识别不到的可选指标保持为空而不误报
+- 华为 / 华三 / 思科 / 锐捷 / 深信服 / 绿盟 / 安恒 / 山石 / 天融信 / 启明星辰 / 迪普的命令输出格式会随型号、系统版本与产品线差异略有不同（尤其是国产安全设备各产品线 CLI）；首次对真实设备执行后，可查看 `reports/<run_id>/raw/` 原始输出确认解析是否完整，解析器会尽量兼容多版本格式，识别不到的可选指标保持为空而不误报
 - 首次巡检会为网络设备建立配置基线（无 diff 告警）；之后每次巡检自动比较。防火墙配置输出首行附带的采集时间戳会被归一化忽略，不会误报配置变更
 - 网络设备的 `monitored_interfaces` 初始为空（避免把未使用的 down 端口全部报成严重异常）；首次采集后可根据实际业务接口填写
 - Zabbix Token 建议设置有效期并定期轮换；API 模式只调用只读接口，数据库回退模式只执行 `SELECT` 查询。数据库回退的扫描范围目前仅支持 IPv4；如 Zabbix 使用 Oracle/SQLite 等未内置方言的数据库，请改用 API Token 只读方式
@@ -505,3 +513,19 @@ Get-FileHash dist\*.zip, dist\*.msi -Algorithm SHA256
 - 会话文件适配说明：Xshell（支持 7 及以上版本）与 MobaXterm 基于公开格式实现了 `.xsh`/`.xts`、`MobaXterm.ini` 与注册表解析及解密，但当前环境无真实 Xshell/MobaXterm 会话文件，仅通过离线自构造样例验证；SecureCRT 已基于本机真实会话验证端口/设备类型元数据读取，密码解密采用 Password V2 实现（如设置过配置口令可通过 `NETINSPECT_SCRT_PASSPHRASE` 提供）。若真实文件解密失败，工具会提示原因并回退到加密密码/交互输入
 - 在线更新检查仅以只读 `GET https://api.github.com/repos/k1nga7/netinspect/releases/latest` 查询最新 Release 版本（超时 6 秒，后台线程执行，不阻塞界面；断网/被墙时只提示可前往 GitHub Releases 查看）；不会自动下载、替换或安装任何文件。无需自动检查时可设置环境变量 `NETINSPECT_NO_UPDATE_CHECK=1`
 - 仓库默认不包含 `.env`、`inventory.local.yaml`、`reports/`、`data/`；如曾在本机运行过，上传前请确认这些路径未被提交（已在 `.gitignore` 中忽略）
+
+---
+
+## 11. 许可证与安全策略
+
+### 11.1 许可证（MIT）
+
+本项目采用 **MIT License** 开源，版权声明为 `Copyright (c) 2026 k1nga7`。完整条款见仓库根目录 [LICENSE](LICENSE)。
+
+### 11.2 安全策略
+
+安全漏洞报告方式、支持版本、安全设计约定与隐私清理要求见 [SECURITY.md](SECURITY.md)：
+
+- 请通过 GitHub **私密漏洞报告**提交安全问题，不要公开披露利用细节或真实环境敏感信息
+- 提交问题、日志或截图前请移除真实密码/Token、真实内网 IP/主机名、设备 SN/UUID、真实报告与 `.env` / `config/inventory.local.yaml` 等本地文件
+- 本项目仅做只读巡检；**严禁将 IDC 生产设备纳入巡检**；报告与 `hardware.csv` 包含资产信息，请妥善保管本地 `reports/` 与 `data/`

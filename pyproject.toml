@@ -7,8 +7,13 @@ name = "netinspect"
 version = "0.3.9"
 description = "NetInspect — 网络设备/服务器只读巡检工具（多厂商网络设备 + Linux 服务器 + 监控汇总）"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "k1nga7" }]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+]
 dependencies = [
     "paramiko>=3.4.0",
     "netmiko>=4.3.0",
